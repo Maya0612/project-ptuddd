@@ -49,6 +49,43 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
   int? _selectedYear;
   String? _selectedTechnology;
 
+  static const List<ProjectModel> _sampleProjects = [
+    ProjectModel(
+      id: 'sample-1',
+      title: 'Nghiên cứu, xây dựng môi trường huấn luyện AI agent',
+      year: 2026,
+      status: 'published',
+      studentCode: '1851061981',
+      studentName: 'Bùi Duy Hoàng',
+      className: '60TH2',
+      supervisorName: 'TS Nguyễn Văn Nam',
+      departmentName: 'Tin học và Kỹ thuật tính toán',
+    ),
+    ProjectModel(
+      id: 'sample-2',
+      title: 'Xây dựng mô hình học máy dự đoán giá vàng',
+      year: 2026,
+      status: 'published',
+      studentCode: '1851061370',
+      studentName: 'Nguyễn Thái Dương',
+      className: '60TH3',
+      supervisorName: 'TS Lý Anh Tuấn',
+      departmentName: 'Tin học và Kỹ thuật tính toán',
+    ),
+    ProjectModel(
+      id: 'sample-3',
+      title:
+          'Ứng dụng thị giác máy tính xây dựng hệ thống giám sát chỗ trống và điều hướng xe cho bãi đỗ xe nhiều tầng, nhiều khu',
+      year: 2026,
+      status: 'published',
+      studentCode: '1851061399',
+      studentName: 'Hoàng Hải Long',
+      className: '60TH3',
+      supervisorName: 'TS Lý Anh Tuấn',
+      departmentName: 'Tin học và Kỹ thuật tính toán',
+    ),
+  ];
+
   bool get _isManager => _role == 'lecturer' || _role == 'admin';
   bool get _isStudent => _role == 'student';
 
@@ -263,13 +300,20 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
         return false;
       }
       if (query.isNotEmpty) {
-        final titleMatch = project.title.toLowerCase().contains(query);
-        final descMatch =
-            (project.description ?? '').toLowerCase().contains(query);
-        final techMatch = project.technologies.any(
-          (t) => t.toLowerCase().contains(query),
+        final searchableFields = [
+          project.title,
+          project.description ?? '',
+          project.studentCode ?? '',
+          project.studentName ?? '',
+          project.className ?? '',
+          project.supervisorName ?? '',
+          project.departmentName ?? '',
+          ...project.technologies,
+        ];
+        final hasMatch = searchableFields.any(
+          (value) => value.toLowerCase().contains(query),
         );
-        if (!titleMatch && !descMatch && !techMatch) {
+        if (!hasMatch) {
           return false;
         }
       }
@@ -795,7 +839,10 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
     }
 
     if (_isManager) {
-      final allProjects = _filterProjects(_projects);
+      final isUsingSample = _projects.isEmpty;
+      final allProjects = _filterProjects(
+        isUsingSample ? _sampleProjects : _projects,
+      );
       final pendingProjects = _filterProjects(
         _projects.where((p) => p.isPending).toList(),
       );
@@ -803,10 +850,9 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
       return TabBarView(
         controller: _tabController,
         children: [
-          _buildProjectList(
+          _buildAllProjectsTableTab(
             projects: allProjects,
-            showStatusBadge: true,
-            emptyMessage: 'Chưa có đồ án nào phù hợp trong kho.',
+            isUsingSample: isUsingSample,
           ),
           _buildProjectList(
             projects: pendingProjects,
@@ -855,6 +901,247 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
         ),
       ],
     );
+  }
+
+  Widget _buildAllProjectsTableTab({
+    required List<ProjectModel> projects,
+    required bool isUsingSample,
+  }) {
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: _loadData,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (isUsingSample) ...[
+              _buildSampleDataNotice(),
+              const SizedBox(height: 12),
+            ],
+            if (projects.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(32),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.folder_open_rounded,
+                      size: 48,
+                      color: AppColors.secondary.withValues(alpha: 0.9),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Chưa có đồ án nào phù hợp trong kho.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    if (_hasActiveFilters) ...[
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                        onPressed: _clearFilters,
+                        child: const Text('Xóa bộ lọc hiện tại'),
+                      ),
+                    ],
+                  ],
+                ),
+              )
+            else
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Material(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(8),
+                  clipBehavior: Clip.antiAlias,
+                  child: Table(
+                    border: TableBorder.all(
+                      color: AppColors.border,
+                      width: 1,
+                    ),
+                    defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                    columnWidths: const {
+                      0: FixedColumnWidth(50),
+                      1: FixedColumnWidth(130),
+                      2: FixedColumnWidth(170),
+                      3: FixedColumnWidth(90),
+                      4: FixedColumnWidth(360),
+                      5: FixedColumnWidth(190),
+                      6: FixedColumnWidth(190),
+                    },
+                    children: [
+                      TableRow(
+                        decoration: const BoxDecoration(
+                          color: AppColors.primaryLight,
+                        ),
+                        children: [
+                          _buildTableHeaderCell('TT'),
+                          _buildTableHeaderCell('Mã sinh viên'),
+                          _buildTableHeaderCell('Họ và tên'),
+                          _buildTableHeaderCell('Lớp'),
+                          _buildTableHeaderCell('Tên đề tài'),
+                          _buildTableHeaderCell('Giáo viên hướng dẫn'),
+                          _buildTableHeaderCell('Bộ môn'),
+                        ],
+                      ),
+                      for (var i = 0; i < projects.length; i++)
+                        _buildProjectTableRow(
+                          index: i,
+                          project: projects[i],
+                          isSample: isUsingSample,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSampleDataNotice() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.primaryLight,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.secondary),
+      ),
+      child: const Row(
+        children: [
+          Icon(Icons.info_outline_rounded, size: 18, color: AppColors.primary),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Đang hiển thị dữ liệu mẫu do kho chưa có đồ án',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: AppColors.deep,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTableHeaderCell(String title) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+      child: Text(
+        title,
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: AppColors.deep,
+        ),
+      ),
+    );
+  }
+
+  TableRow _buildProjectTableRow({
+    required int index,
+    required ProjectModel project,
+    required bool isSample,
+  }) {
+    void handleTap() {
+      if (isSample) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(content: Text('Đây là dữ liệu mẫu minh họa')),
+          );
+        return;
+      }
+      _openProjectDetail(project);
+    }
+
+    return TableRow(
+      children: [
+        _buildTableDataCell(
+          text: '${index + 1}',
+          textAlign: TextAlign.center,
+          onTap: handleTap,
+        ),
+        _buildTableDataCell(
+          text: _displayCellValue(project.studentCode),
+          textAlign: TextAlign.center,
+          onTap: handleTap,
+        ),
+        _buildTableDataCell(
+          text: _displayCellValue(project.studentName),
+          textAlign: TextAlign.left,
+          onTap: handleTap,
+        ),
+        _buildTableDataCell(
+          text: _displayCellValue(project.className),
+          textAlign: TextAlign.center,
+          onTap: handleTap,
+        ),
+        _buildTableDataCell(
+          text: project.title,
+          textAlign: TextAlign.left,
+          softWrap: true,
+          onTap: handleTap,
+        ),
+        _buildTableDataCell(
+          text: _displayCellValue(project.supervisorName),
+          textAlign: TextAlign.center,
+          onTap: handleTap,
+        ),
+        _buildTableDataCell(
+          text: _displayCellValue(project.departmentName),
+          textAlign: TextAlign.center,
+          softWrap: true,
+          onTap: handleTap,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTableDataCell({
+    required String text,
+    required TextAlign textAlign,
+    required VoidCallback onTap,
+    bool softWrap = true,
+  }) {
+    return TableRowInkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        child: Text(
+          text,
+          textAlign: textAlign,
+          softWrap: softWrap,
+          style: const TextStyle(
+            fontSize: 13.5,
+            color: AppColors.textPrimary,
+            height: 1.35,
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _displayCellValue(String? value) {
+    final trimmed = value?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      return '-';
+    }
+    return trimmed;
   }
 
   Widget _buildProjectList({
