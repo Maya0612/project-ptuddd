@@ -53,6 +53,19 @@ class PlanningService {
 
   Future<PlanModel> createPlan(PlanModel plan) async {
     _requireSignedInUser();
+    final approvedTopic = await _execute<Map<String, dynamic>?>(
+      'Check topic approval',
+      () => _client
+          .from('personal_topics')
+          .select('id')
+          .eq('id', plan.personalTopicId)
+          .eq('approval_status', 'approved')
+          .maybeSingle(),
+    );
+    if (approvedTopic == null) {
+      throw StateError('Chỉ có thể lập kế hoạch cho đề tài đã được duyệt.');
+    }
+
     final row = await _execute<Map<String, dynamic>>(
       'Create plan',
       () => _client.from('plans').insert(_planValues(plan)).select().single(),
@@ -78,11 +91,7 @@ class PlanningService {
     _requireSignedInUser();
     final rows = await _execute<List<Map<String, dynamic>>>(
       'Delete plan',
-      () => _client
-          .from('plans')
-          .delete()
-          .eq('id', planId)
-          .select('id'),
+      () => _client.from('plans').delete().eq('id', planId).select('id'),
     );
     if (rows.isEmpty) {
       throw StateError(
@@ -135,11 +144,7 @@ class PlanningService {
     _requireSignedInUser();
     final rows = await _execute<List<Map<String, dynamic>>>(
       'Delete task',
-      () => _client
-          .from('tasks')
-          .delete()
-          .eq('id', taskId)
-          .select('id'),
+      () => _client.from('tasks').delete().eq('id', taskId).select('id'),
     );
     if (rows.isEmpty) {
       throw StateError(
@@ -183,6 +188,7 @@ class PlanningService {
       'title': task.title,
       'description': task.description,
       'due_date': task.dueDate?.toIso8601String().split('T').first,
+      'reference_url': task.referenceUrl,
       'status': task.status.toDatabaseValue(),
       'order_index': task.orderIndex,
     };

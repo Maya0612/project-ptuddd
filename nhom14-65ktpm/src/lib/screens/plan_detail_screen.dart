@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/theme/app_theme.dart';
 import '../models/plan_model.dart';
@@ -59,24 +60,9 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
 
     setState(() => _isMutating = true);
     try {
-      final now = DateTime.now().toUtc();
-      final updatedTask = TaskModel(
-        id: task?.id ?? '',
-        planId: widget.plan.id,
-        phase: result.phase,
-        title: result.title,
-        description: result.description,
-        dueDate: result.dueDate,
-        status: task?.status ?? TaskStatus.todo,
-        orderIndex: result.orderIndex,
-        completedAt: task?.completedAt,
-        createdAt: task?.createdAt ?? now,
-        updatedAt: task?.updatedAt ?? now,
-      );
-
       final saved = task == null
-          ? await _service.createTask(updatedTask)
-          : await _service.updateTask(updatedTask);
+          ? await _service.createTask(_taskFromForm(result, null, id: ''))
+          : await _service.updateTask(_taskFromForm(result, task, id: task.id));
       if (!mounted) return;
 
       setState(() {
@@ -95,6 +81,52 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
       }
     } finally {
       if (mounted) setState(() => _isMutating = false);
+    }
+  }
+
+  TaskModel _taskFromForm(
+    _TaskFormData data,
+    TaskModel? original, {
+    required String id,
+  }) {
+    final now = DateTime.now().toUtc();
+    return TaskModel(
+      id: id,
+      planId: widget.plan.id,
+      phase: data.phase,
+      title: data.title,
+      description: data.description,
+      dueDate: data.dueDate,
+      referenceUrl: data.referenceUrl,
+      status: original?.status ?? TaskStatus.todo,
+      orderIndex: data.orderIndex,
+      completedAt: original?.completedAt,
+      createdAt: original?.createdAt ?? now,
+      updatedAt: original?.updatedAt ?? now,
+    );
+  }
+
+  Future<void> _openReference(String referenceUrl) async {
+    final uri = Uri.tryParse(referenceUrl);
+    if (uri == null ||
+        !uri.hasAuthority ||
+        uri.host.isEmpty ||
+        !{'http', 'https'}.contains(uri.scheme.toLowerCase())) {
+      if (mounted) {
+        _showMessage('Đường dẫn tham khảo không hợp lệ.', isError: true);
+      }
+      return;
+    }
+
+    try {
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) {
+        _showMessage('Không thể mở đường dẫn tham khảo.', isError: true);
+      }
+    } catch (error) {
+      if (mounted) {
+        _showMessage('Không thể mở đường dẫn tham khảo: $error', isError: true);
+      }
     }
   }
 
@@ -342,7 +374,9 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
   List<Widget> _buildPhaseGroups() {
     final groupedTasks = <String, List<TaskModel>>{};
     for (final task in _tasks) {
-      groupedTasks.putIfAbsent(task.phase ?? 'Chưa phân loại', () => []).add(task);
+      groupedTasks
+          .putIfAbsent(task.phase ?? 'Chưa phân loại', () => [])
+          .add(task);
     }
 
     return groupedTasks.entries.map((entry) {
@@ -429,6 +463,16 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
                   color: AppColors.textSecondary,
                   fontSize: 13,
                 ),
+              ),
+            ],
+            if (task.referenceUrl?.isNotEmpty == true) ...[
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: _isMutating
+                    ? null
+                    : () => _openReference(task.referenceUrl!),
+                icon: const Icon(Icons.link_rounded, size: 18),
+                label: const Text('Tài liệu tham khảo'),
               ),
             ],
             const SizedBox(height: 8),
@@ -534,6 +578,7 @@ class _TaskFormData {
     required this.title,
     required this.phase,
     required this.description,
+    required this.referenceUrl,
     required this.dueDate,
     required this.orderIndex,
   });
@@ -541,6 +586,7 @@ class _TaskFormData {
   final String title;
   final String phase;
   final String? description;
+  final String? referenceUrl;
   final DateTime? dueDate;
   final int orderIndex;
 }
@@ -560,6 +606,7 @@ class _TaskFormDialogState extends State<_TaskFormDialog> {
   late final TextEditingController _phaseController;
   late final TextEditingController _descriptionController;
   late final TextEditingController _orderController;
+  late final TextEditingController _referenceUrlController;
   DateTime? _dueDate;
 
   @override
@@ -569,6 +616,9 @@ class _TaskFormDialogState extends State<_TaskFormDialog> {
     _phaseController = TextEditingController(text: widget.task?.phase ?? '');
     _descriptionController = TextEditingController(
       text: widget.task?.description ?? '',
+    );
+    _referenceUrlController = TextEditingController(
+      text: widget.task?.referenceUrl ?? '',
     );
     _orderController = TextEditingController(
       text: widget.task?.orderIndex.toString() ?? '0',
@@ -582,6 +632,7 @@ class _TaskFormDialogState extends State<_TaskFormDialog> {
     _phaseController.dispose();
     _descriptionController.dispose();
     _orderController.dispose();
+    _referenceUrlController.dispose();
     super.dispose();
   }
 
@@ -644,6 +695,28 @@ class _TaskFormDialogState extends State<_TaskFormDialog> {
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
+                  controller: _referenceUrlController,
+                  keyboardType: TextInputType.url,
+                  maxLines: 1,
+                  decoration: const InputDecoration(
+                    labelText: 'Đường dẫn tài liệu tham khảo (URL)',
+                    hintText: 'https://...',
+                  ),
+                  validator: (value) {
+                    final url = value?.trim() ?? '';
+                    if (url.isEmpty) return null;
+                    final uri = Uri.tryParse(url);
+                    if (uri == null ||
+                        !uri.hasAuthority ||
+                        uri.host.isEmpty ||
+                        !{'http', 'https'}.contains(uri.scheme.toLowerCase())) {
+                      return 'Vui lòng nhập URL bắt đầu bằng http:// hoặc https://.';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
                   controller: _orderController,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
@@ -700,6 +773,9 @@ class _TaskFormDialogState extends State<_TaskFormDialog> {
                 description: _descriptionController.text.trim().isEmpty
                     ? null
                     : _descriptionController.text.trim(),
+                referenceUrl: _referenceUrlController.text.trim().isEmpty
+                    ? null
+                    : _referenceUrlController.text.trim(),
                 dueDate: _dueDate,
                 orderIndex: int.parse(_orderController.text),
               ),

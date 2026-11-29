@@ -33,10 +33,10 @@ class ProjectRepositoryService {
   final SupabaseClient? _client;
 
   static const String _studentSelectColumns =
-    'id, student_code, student_name, class_name, title, '
-    'supervisor_name, department_name, field_id, year, '
-    'description, approach, technologies, status, '
-    'submitted_by, reviewed_at, created_at, updated_at';
+      'id, student_code, student_name, class_name, title, '
+      'supervisor_name, department_name, field_id, year, '
+      'description, approach, technologies, status, '
+      'submitted_by, reviewed_at, created_at, updated_at';
 
   static const Set<String> _validReviewStatuses = {
     'pending',
@@ -67,9 +67,8 @@ class ProjectRepositoryService {
 
       return (response as List)
           .map(
-            (json) => FieldModel.fromJson(
-              Map<String, dynamic>.from(json as Map),
-            ),
+            (json) =>
+                FieldModel.fromJson(Map<String, dynamic>.from(json as Map)),
           )
           .toList();
     });
@@ -125,8 +124,8 @@ class ProjectRepositoryService {
     });
   }
 
- /// 3. Lấy danh sách đồ án cho student với 17 cột được cấp quyền SELECT.
-/// Phạm vi bản ghi được kiểm soát bởi chính sách RLS.
+  /// 3. Lấy danh sách đồ án cho student với 17 cột được cấp quyền SELECT.
+  /// Phạm vi bản ghi được kiểm soát bởi chính sách RLS.
 
   Future<List<ProjectModel>> fetchProjectsForStudent() async {
     return _execute('Tải danh sách đồ án', () async {
@@ -137,27 +136,52 @@ class ProjectRepositoryService {
 
       return (response as List)
           .map(
-            (json) => ProjectModel.fromJson(
-              Map<String, dynamic>.from(json as Map),
-            ),
+            (json) =>
+                ProjectModel.fromJson(Map<String, dynamic>.from(json as Map)),
           )
           .toList();
     });
   }
 
-  /// 4. Lấy toàn bộ dữ liệu đồ án (bao gồm thông tin lịch sử) cho admin/lecturer.
+  /// 4. Lấy kho đồ án đã công bố cho Admin và giảng viên.
   Future<List<ProjectModel>> fetchProjectsForManager() async {
-    return _execute('Tải kho đồ án quản lý', () async {
-      final response = await _supabase.rpc('get_repository_projects');
+    return fetchProjectsForStudent();
+  }
 
-      return (response as List)
-          .map(
-            (json) => ProjectModel.fromJson(
-              Map<String, dynamic>.from(json as Map),
-            ),
-          )
-          .toList();
-    });
+  /// 4b. Lấy danh sách `supervisorName` và `departmentName` duy nhất (bỏ null/rỗng, sắp xếp A-Z)
+  /// từ danh sách đồ án đã công bố mà tài khoản được phép xem.
+  Future<({List<String> supervisors, List<String> departments})>
+  fetchSupervisorAndDepartmentOptions() async {
+    final projects = await fetchProjectsForManager();
+    return (
+      supervisors: _extractDistinctSorted(
+        projects,
+        (project) => project.supervisorName,
+      ),
+      departments: _extractDistinctSorted(
+        projects,
+        (project) => project.departmentName,
+      ),
+    );
+  }
+
+  List<String> _extractDistinctSorted(
+    List<ProjectModel> projects,
+    String? Function(ProjectModel project) selector,
+  ) {
+    final distinct = <String>{};
+    for (final project in projects) {
+      final value = selector(project)?.trim();
+      if (value != null && value.isNotEmpty) {
+        distinct.add(value);
+      }
+    }
+    final sorted = distinct.toList()
+      ..sort((a, b) {
+        final lowerCmp = a.toLowerCase().compareTo(b.toLowerCase());
+        return lowerCmp != 0 ? lowerCmp : a.compareTo(b);
+      });
+    return sorted;
   }
 
   /// 5. Student gửi đề xuất đồ án mới (DB tự gán `status = 'pending'`).
@@ -207,10 +231,7 @@ class ProjectRepositoryService {
     return _execute('Lưu đồ án', () async {
       final response = await _supabase.rpc(
         'save_repository_project',
-        params: {
-          'p_data': data,
-          'p_project_id': projectId,
-        },
+        params: {'p_data': data, 'p_project_id': projectId},
       );
 
       return response.toString();
@@ -230,10 +251,7 @@ class ProjectRepositoryService {
     return _execute('Duyệt đồ án', () async {
       await _supabase.rpc(
         'review_project',
-        params: {
-          'p_project_id': projectId,
-          'p_status': status,
-        },
+        params: {'p_project_id': projectId, 'p_status': status},
       );
     });
   }
@@ -279,10 +297,7 @@ class ProjectRepositoryService {
     });
   }
 
-  Future<T> _execute<T>(
-    String operation,
-    Future<T> Function() request,
-  ) async {
+  Future<T> _execute<T>(String operation, Future<T> Function() request) async {
     try {
       return await request();
     } on ProjectRepositoryException {
