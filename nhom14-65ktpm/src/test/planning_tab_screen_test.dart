@@ -11,16 +11,26 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 class _FakePersonalTopicService extends PersonalTopicService {
   _FakePersonalTopicService(List<PersonalTopic> topics)
     : this._(
-        SupabaseClient('https://example.supabase.co', 'test-anon-key'),
+        SupabaseClient(
+          'https://example.supabase.co',
+          'test-anon-key',
+          authOptions: const AuthClientOptions(autoRefreshToken: false),
+        ),
         topics,
       );
 
-  _FakePersonalTopicService._(this.client, this.topics) : super(client: client);
+  _FakePersonalTopicService._(this.client, this.topics)
+    : super(client: client) {
+    client.auth.stopAutoRefresh();
+  }
 
   final SupabaseClient client;
   final List<PersonalTopic> topics;
 
-  void dispose() => client.auth.stopAutoRefresh();
+  void dispose() {
+    client.auth.stopAutoRefresh();
+    client.dispose();
+  }
 
   @override
   Future<List<PersonalTopic>> fetchApprovedPersonalTopics() async => topics;
@@ -28,15 +38,26 @@ class _FakePersonalTopicService extends PersonalTopicService {
 
 class _FakePlanningService extends PlanningService {
   _FakePlanningService()
-    : this._(SupabaseClient('https://example.supabase.co', 'test-anon-key'));
+    : this._(
+        SupabaseClient(
+          'https://example.supabase.co',
+          'test-anon-key',
+          authOptions: const AuthClientOptions(autoRefreshToken: false),
+        ),
+      );
 
-  _FakePlanningService._(this.client) : super(client: client);
+  _FakePlanningService._(this.client) : super(client: client) {
+    client.auth.stopAutoRefresh();
+  }
 
   final SupabaseClient client;
   PlanModel? plan;
   final tasks = <TaskModel>[];
 
-  void dispose() => client.auth.stopAutoRefresh();
+  void dispose() {
+    client.auth.stopAutoRefresh();
+    client.dispose();
+  }
 
   @override
   Future<List<PlanModel>> getPlans({required String personalTopicId}) async =>

@@ -159,8 +159,9 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     try {
       final p = await supabase.from('profiles').select().eq('id', id).single();
-      if (mounted && supabase.auth.currentUser?.id == id)
+      if (mounted && supabase.auth.currentUser?.id == id) {
         setState(() => _userProfile = p);
+      }
     } catch (_) {
       if (mounted) setState(() => _profileError = 'Không thể tải hồ sơ.');
     } finally {
@@ -169,26 +170,65 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _handleSignOut() async {
-    if (_isLoggingOut || !SupabaseConfig.isInitialized) return;
+    if (_isLoggingOut) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.logout_rounded, color: AppColors.danger, size: 20),
+            SizedBox(width: 8),
+            Text('Xác nhận đăng xuất'),
+          ],
+        ),
+        content: const Text(
+          'Bạn có chắc chắn muốn đăng xuất khỏi tài khoản hiện tại không?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.danger,
+              foregroundColor: AppColors.textLight,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Đăng xuất'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted || confirmed != true) return;
+    if (!SupabaseConfig.isInitialized) return;
     setState(() => _isLoggingOut = true);
     try {
       await supabase.auth.signOut();
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Không thể đăng xuất. Thử lại.')),
         );
+      }
     } finally {
       if (mounted) setState(() => _isLoggingOut = false);
     }
   }
 
   void _onNavDestinationSelected(int i) {
-    if (_visibleNavItems.any((x) => x.targetIndex == i))
+    if (_visibleNavItems.any((x) => x.targetIndex == i)) {
       setState(() => _selectedIndex = i);
+    }
   }
 
-  String get _name => _userProfile?['full_name']?.toString() ?? 'Người dùng';
+  String get _name {
+    final raw = (_userProfile?['full_name'] as String?)?.trim();
+    return (raw != null && raw.isNotEmpty) ? raw : 'Người dùng';
+  }
+
   String get _email => SupabaseConfig.isInitialized
       ? supabase.auth.currentUser?.email ?? '—'
       : '—';
@@ -381,6 +421,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(8),
                     child: InkWell(
+                      key: ValueKey('nav_item_${item.targetIndex}'),
                       onTap: () {
                         if (drawer) Navigator.of(context).pop();
                         _onNavDestinationSelected(item.targetIndex);
@@ -610,6 +651,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   color: AppColors.surface,
                   borderRadius: BorderRadius.circular(10),
                   child: InkWell(
+                    key: ValueKey('quick_access_${module.targetIndex}'),
                     onTap: () => _onNavDestinationSelected(module.targetIndex),
                     borderRadius: BorderRadius.circular(10),
                     child: Container(

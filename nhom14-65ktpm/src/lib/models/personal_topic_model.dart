@@ -152,8 +152,7 @@ class PersonalTopic {
   }
 
   Map<String, dynamic> toInsertJson() {
-    return {
-      'user_id': userId,
+    final map = <String, dynamic>{
       'field_id': fieldId,
       'title': title,
       'objective': objective,
@@ -161,6 +160,10 @@ class PersonalTopic {
       'technologies': technologies,
       'source': source,
     };
+    if (userId.isNotEmpty) {
+      map['user_id'] = userId;
+    }
+    return map;
   }
 
   Map<String, dynamic> toContentUpdateJson() {
@@ -173,7 +176,7 @@ class PersonalTopic {
     };
   }
 
-  // Giữ hàm toUpdateJson() để tương thích với file test của nhóm
+  // Giữ hàm toUpdateJson() tương thích với schema chỉ cho phép cập nhật nội dung
   Map<String, dynamic> toUpdateJson() {
     return {
       'field_id': fieldId,
@@ -181,7 +184,6 @@ class PersonalTopic {
       'objective': objective,
       'approach': approach,
       'technologies': technologies,
-      'status': status,
     };
   }
 

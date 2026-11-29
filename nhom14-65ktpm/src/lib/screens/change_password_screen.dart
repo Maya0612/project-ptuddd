@@ -94,16 +94,19 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                         enabled: !_busy,
                         decoration: InputDecoration(labelText: entry.$2),
                         validator: (v) {
-                          if (v == null || v.isEmpty)
+                          if (v == null || v.isEmpty) {
                             return 'Không được để trống';
+                          }
                           if (entry.$1 == _new &&
                               (v.length < 6 ||
                                   v.length > 72 ||
                                   v == _old.text ||
-                                  v == '123456'))
+                                  v == '123456')) {
                             return 'Mật khẩu mới 6–72 ký tự, khác mật khẩu cũ';
-                          if (entry.$1 == _confirm && v != _new.text)
+                          }
+                          if (entry.$1 == _confirm && v != _new.text) {
                             return 'Mật khẩu không khớp';
+                          }
                           return null;
                         },
                       ),
