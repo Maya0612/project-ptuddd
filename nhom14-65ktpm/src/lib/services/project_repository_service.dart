@@ -33,8 +33,10 @@ class ProjectRepositoryService {
   final SupabaseClient? _client;
 
   static const String _studentSelectColumns =
-      'id, title, field_id, year, description, approach, technologies, '
-      'status, submitted_by, reviewed_at, created_at, updated_at';
+    'id, student_code, student_name, class_name, title, '
+    'supervisor_name, department_name, field_id, year, '
+    'description, approach, technologies, status, '
+    'submitted_by, reviewed_at, created_at, updated_at';
 
   static const Set<String> _validReviewStatuses = {
     'pending',
@@ -123,7 +125,9 @@ class ProjectRepositoryService {
     });
   }
 
-  /// 3. Lấy danh sách đồ án cho student (chỉ select đúng 12 cột được cấp quyền).
+ /// 3. Lấy danh sách đồ án cho student với 17 cột được cấp quyền SELECT.
+/// Phạm vi bản ghi được kiểm soát bởi chính sách RLS.
+
   Future<List<ProjectModel>> fetchProjectsForStudent() async {
     return _execute('Tải danh sách đồ án', () async {
       final response = await _supabase
