@@ -864,8 +864,12 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
       );
     }
 
+    final realPublishedProjects = _projects
+        .where((p) => p.isPublished)
+        .toList();
+    final isUsingSample = realPublishedProjects.isEmpty;
     final publishedProjects = _filterProjects(
-      _projects.where((p) => p.isPublished).toList(),
+      isUsingSample ? _sampleProjects : realPublishedProjects,
     );
     final favoriteProjects = _filterProjects(
       _projects
@@ -884,9 +888,12 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
     return TabBarView(
       controller: _tabController,
       children: [
-        _buildProjectList(
+        _buildAllProjectsTableTab(
           projects: publishedProjects,
-          showStatusBadge: false,
+          isUsingSample: isUsingSample,
+          isStudentCompact: true,
+          sampleNoticeMessage:
+              'Đang hiển thị dữ liệu mẫu do kho chưa có đồ án đã duyệt',
           emptyMessage: 'Chưa có đồ án công bố nào phù hợp.',
         ),
         _buildProjectList(
@@ -906,6 +913,10 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
   Widget _buildAllProjectsTableTab({
     required List<ProjectModel> projects,
     required bool isUsingSample,
+    bool isStudentCompact = false,
+    String sampleNoticeMessage =
+        'Đang hiển thị dữ liệu mẫu do kho chưa có đồ án',
+    String emptyMessage = 'Chưa có đồ án nào phù hợp trong kho.',
   }) {
     return RefreshIndicator(
       color: AppColors.primary,
@@ -917,7 +928,7 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (isUsingSample) ...[
-              _buildSampleDataNotice(),
+              _buildSampleDataNotice(sampleNoticeMessage),
               const SizedBox(height: 12),
             ],
             if (projects.isEmpty)
@@ -937,10 +948,10 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
                       color: AppColors.secondary.withValues(alpha: 0.9),
                     ),
                     const SizedBox(height: 12),
-                    const Text(
-                      'Chưa có đồ án nào phù hợp trong kho.',
+                    Text(
+                      emptyMessage,
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w500,
                         color: AppColors.textSecondary,
@@ -957,51 +968,78 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
                 ),
               )
             else
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Material(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(8),
-                  clipBehavior: Clip.antiAlias,
-                  child: Table(
-                    border: TableBorder.all(
-                      color: AppColors.border,
-                      width: 1,
-                    ),
-                    defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                    columnWidths: const {
-                      0: FixedColumnWidth(50),
-                      1: FixedColumnWidth(130),
-                      2: FixedColumnWidth(170),
-                      3: FixedColumnWidth(90),
-                      4: FixedColumnWidth(360),
-                      5: FixedColumnWidth(190),
-                      6: FixedColumnWidth(190),
-                    },
-                    children: [
-                      TableRow(
-                        decoration: const BoxDecoration(
-                          color: AppColors.primaryLight,
-                        ),
-                        children: [
-                          _buildTableHeaderCell('TT'),
-                          _buildTableHeaderCell('Mã sinh viên'),
-                          _buildTableHeaderCell('Họ và tên'),
-                          _buildTableHeaderCell('Lớp'),
-                          _buildTableHeaderCell('Tên đề tài'),
-                          _buildTableHeaderCell('Giáo viên hướng dẫn'),
-                          _buildTableHeaderCell('Bộ môn'),
-                        ],
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final studentTableWidth =
+                      constraints.hasBoundedWidth && constraints.maxWidth > 520
+                          ? constraints.maxWidth
+                          : 520.0;
+
+                  final table = Material(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(8),
+                    clipBehavior: Clip.antiAlias,
+                    child: Table(
+                      border: TableBorder.all(
+                        color: AppColors.border,
+                        width: 1,
                       ),
-                      for (var i = 0; i < projects.length; i++)
-                        _buildProjectTableRow(
-                          index: i,
-                          project: projects[i],
-                          isSample: isUsingSample,
+                      defaultVerticalAlignment:
+                          TableCellVerticalAlignment.middle,
+                      columnWidths: isStudentCompact
+                          ? const {
+                              0: FixedColumnWidth(60),
+                              1: FlexColumnWidth(),
+                              2: FixedColumnWidth(100),
+                            }
+                          : const {
+                              0: FixedColumnWidth(50),
+                              1: FixedColumnWidth(130),
+                              2: FixedColumnWidth(170),
+                              3: FixedColumnWidth(90),
+                              4: FixedColumnWidth(360),
+                              5: FixedColumnWidth(190),
+                              6: FixedColumnWidth(190),
+                            },
+                      children: [
+                        TableRow(
+                          decoration: const BoxDecoration(
+                            color: AppColors.primaryLight,
+                          ),
+                          children: isStudentCompact
+                              ? [
+                                  _buildTableHeaderCell('STT'),
+                                  _buildTableHeaderCell('Tên đề tài'),
+                                  _buildTableHeaderCell('Yêu thích'),
+                                ]
+                              : [
+                                  _buildTableHeaderCell('TT'),
+                                  _buildTableHeaderCell('Mã sinh viên'),
+                                  _buildTableHeaderCell('Họ và tên'),
+                                  _buildTableHeaderCell('Lớp'),
+                                  _buildTableHeaderCell('Tên đề tài'),
+                                  _buildTableHeaderCell('Giáo viên hướng dẫn'),
+                                  _buildTableHeaderCell('Bộ môn'),
+                                ],
                         ),
-                    ],
-                  ),
-                ),
+                        for (var i = 0; i < projects.length; i++)
+                          _buildProjectTableRow(
+                            index: i,
+                            project: projects[i],
+                            isSample: isUsingSample,
+                            isStudentCompact: isStudentCompact,
+                          ),
+                      ],
+                    ),
+                  );
+
+                  return SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: isStudentCompact
+                        ? SizedBox(width: studentTableWidth, child: table)
+                        : table,
+                  );
+                },
               ),
           ],
         ),
@@ -1009,7 +1047,7 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
     );
   }
 
-  Widget _buildSampleDataNotice() {
+  Widget _buildSampleDataNotice(String message) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -1018,14 +1056,18 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: AppColors.secondary),
       ),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(Icons.info_outline_rounded, size: 18, color: AppColors.primary),
-          SizedBox(width: 8),
+          const Icon(
+            Icons.info_outline_rounded,
+            size: 18,
+            color: AppColors.primary,
+          ),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Đang hiển thị dữ liệu mẫu do kho chưa có đồ án',
-              style: TextStyle(
+              message,
+              style: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
                 color: AppColors.deep,
@@ -1035,6 +1077,14 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
         ],
       ),
     );
+  }
+
+  void _showSampleDataSnackBar() {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('Đây là dữ liệu mẫu minh họa')),
+      );
   }
 
   Widget _buildTableHeaderCell(String title) {
@@ -1056,17 +1106,57 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
     required int index,
     required ProjectModel project,
     required bool isSample,
+    bool isStudentCompact = false,
   }) {
     void handleTap() {
       if (isSample) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(content: Text('Đây là dữ liệu mẫu minh họa')),
-          );
+        _showSampleDataSnackBar();
         return;
       }
       _openProjectDetail(project);
+    }
+
+    if (isStudentCompact) {
+      final isFavorite = !isSample && _favoriteIds.contains(project.id);
+      return TableRow(
+        children: [
+          _buildTableDataCell(
+            text: '${index + 1}',
+            textAlign: TextAlign.center,
+            onTap: handleTap,
+          ),
+          _buildTableDataCell(
+            text: project.title,
+            textAlign: TextAlign.left,
+            softWrap: true,
+            onTap: handleTap,
+          ),
+          TableRowInkWell(
+            onTap: handleTap,
+            child: Center(
+              child: IconButton(
+                tooltip: isFavorite ? 'Bỏ yêu thích' : 'Lưu yêu thích',
+                visualDensity: VisualDensity.compact,
+                onPressed: () {
+                  if (isSample) {
+                    _showSampleDataSnackBar();
+                    return;
+                  }
+                  _handleToggleFavorite(project);
+                },
+                icon: Icon(
+                  isFavorite
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
+                  color: isFavorite
+                      ? AppColors.primary
+                      : AppColors.textSecondary,
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
     }
 
     return TableRow(

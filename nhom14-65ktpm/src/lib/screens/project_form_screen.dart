@@ -28,6 +28,8 @@ class ProjectFormScreen extends StatefulWidget {
 }
 
 class _ProjectFormScreenState extends State<ProjectFormScreen> {
+  static const String _otherOptionValue = '__OTHER__';
+
   late final ProjectRepositoryService _service =
       widget.service ?? ProjectRepositoryService();
   final _formKey = GlobalKey<FormState>();
@@ -44,6 +46,12 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
   late final TextEditingController _classNameController;
   late final TextEditingController _supervisorController;
   late final TextEditingController _departmentController;
+
+  List<String> _supervisorOptions = const [];
+  List<String> _departmentOptions = const [];
+  String? _selectedSupervisor;
+  String? _selectedDepartment;
+  bool _isLoadingOptions = false;
 
   String? _selectedFieldId;
   String _selectedStatus = 'published';
@@ -85,12 +93,11 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
     _classNameController = TextEditingController(
       text: initial?.className ?? '',
     );
-    _supervisorController = TextEditingController(
-      text: initial?.supervisorName ?? '',
-    );
-    _departmentController = TextEditingController(
-      text: initial?.departmentName ?? '',
-    );
+    _supervisorController = TextEditingController();
+    _departmentController = TextEditingController();
+
+    _selectedSupervisor = _nullIfEmpty(initial?.supervisorName ?? '');
+    _selectedDepartment = _nullIfEmpty(initial?.departmentName ?? '');
 
     final initialFieldId = initial?.fieldId;
     if (initialFieldId != null &&
@@ -100,6 +107,34 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
 
     if (initial != null) {
       _selectedStatus = initial.status;
+    }
+
+    if (_isManager) {
+      _loadManagerOptions();
+    }
+  }
+
+  Future<void> _loadManagerOptions() async {
+    setState(() => _isLoadingOptions = true);
+    try {
+      final options = await _service.fetchSupervisorAndDepartmentOptions();
+      if (!mounted) return;
+      _supervisorOptions = options.supervisors;
+      _departmentOptions = options.departments;
+    } catch (e) {
+      debugPrint('⚠️ [ProjectFormScreen] Không thể tải gợi ý lưu trữ: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          if (_selectedSupervisor == null && _supervisorOptions.isEmpty) {
+            _selectedSupervisor = _otherOptionValue;
+          }
+          if (_selectedDepartment == null && _departmentOptions.isEmpty) {
+            _selectedDepartment = _otherOptionValue;
+          }
+          _isLoadingOptions = false;
+        });
+      }
     }
   }
 
@@ -131,6 +166,95 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
     return trimmed.isEmpty ? null : trimmed;
   }
 
+  String? _resolveDropdownOrCustomValue({
+    required String? selectedValue,
+    required TextEditingController customController,
+  }) {
+    if (selectedValue == _otherOptionValue) {
+      return _nullIfEmpty(customController.text);
+    }
+    return _nullIfEmpty(selectedValue ?? '');
+  }
+
+  List<String> _mergeOptionsWithSelected(
+    List<String> baseOptions,
+    String? selectedValue,
+  ) {
+    final trimmed = selectedValue?.trim();
+    if (trimmed == null ||
+        trimmed.isEmpty ||
+        trimmed == _otherOptionValue ||
+        baseOptions.contains(trimmed)) {
+      return baseOptions;
+    }
+    return [trimmed, ...baseOptions];
+  }
+
+  Widget _buildDropdownWithOtherField({
+    required String label,
+    required String hint,
+    required String customLabel,
+    required String customHint,
+    required List<String> baseOptions,
+    required String? selectedValue,
+    required TextEditingController customController,
+    required ValueChanged<String?> onChanged,
+  }) {
+    final options = _mergeOptionsWithSelected(baseOptions, selectedValue);
+    final isCustomMode = selectedValue == _otherOptionValue;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DropdownButtonFormField<String>(
+          initialValue: selectedValue,
+          isExpanded: true,
+          hint: Text(_isLoadingOptions ? 'Đang tải danh sách...' : hint),
+          icon: _isLoadingOptions
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.primary,
+                  ),
+                )
+              : null,
+          decoration: InputDecoration(labelText: label),
+          items: [
+            ...options.map(
+              (option) => DropdownMenuItem<String>(
+                value: option,
+                child: Text(option, overflow: TextOverflow.ellipsis),
+              ),
+            ),
+            const DropdownMenuItem<String>(
+              value: _otherOptionValue,
+              child: Text(
+                'Khác (nhập mới)...',
+                style: TextStyle(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+          onChanged: _isSaving ? null : onChanged,
+        ),
+        if (isCustomMode) ...[
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: customController,
+            decoration: InputDecoration(
+              labelText: customLabel,
+              hintText: customHint,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -155,8 +279,14 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
           'student_code': _nullIfEmpty(_studentCodeController.text),
           'student_name': _nullIfEmpty(_studentNameController.text),
           'class_name': _nullIfEmpty(_classNameController.text),
-          'supervisor_name': _nullIfEmpty(_supervisorController.text),
-          'department_name': _nullIfEmpty(_departmentController.text),
+          'supervisor_name': _resolveDropdownOrCustomValue(
+            selectedValue: _selectedSupervisor,
+            customController: _supervisorController,
+          ),
+          'department_name': _resolveDropdownOrCustomValue(
+            selectedValue: _selectedDepartment,
+            customController: _departmentController,
+          ),
           if (!_isEditing) 'status': _selectedStatus,
         };
 
@@ -394,18 +524,28 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
                           decoration: const InputDecoration(labelText: 'Lớp'),
                         ),
                         const SizedBox(height: 14),
-                        TextFormField(
-                          controller: _supervisorController,
-                          decoration: const InputDecoration(
-                            labelText: 'Giảng viên hướng dẫn',
-                          ),
+                        _buildDropdownWithOtherField(
+                          label: 'Giảng viên hướng dẫn',
+                          hint: 'Chọn giảng viên hướng dẫn',
+                          customLabel: 'Nhập tên giảng viên hướng dẫn mới',
+                          customHint: 'VD: TS. Nguyễn Văn A',
+                          baseOptions: _supervisorOptions,
+                          selectedValue: _selectedSupervisor,
+                          customController: _supervisorController,
+                          onChanged: (value) =>
+                              setState(() => _selectedSupervisor = value),
                         ),
                         const SizedBox(height: 14),
-                        TextFormField(
-                          controller: _departmentController,
-                          decoration: const InputDecoration(
-                            labelText: 'Bộ môn / Khoa',
-                          ),
+                        _buildDropdownWithOtherField(
+                          label: 'Bộ môn / Khoa',
+                          hint: 'Chọn bộ môn / khoa',
+                          customLabel: 'Nhập tên bộ môn / khoa mới',
+                          customHint: 'VD: Khoa Công nghệ thông tin',
+                          baseOptions: _departmentOptions,
+                          selectedValue: _selectedDepartment,
+                          customController: _departmentController,
+                          onChanged: (value) =>
+                              setState(() => _selectedDepartment = value),
                         ),
                       ],
                       const SizedBox(height: 24),
