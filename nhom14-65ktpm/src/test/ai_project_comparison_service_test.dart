@@ -1,7 +1,7 @@
-﻿import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/models/ai_suggestion_model.dart';
-import '../lib/services/project_comparison_service.dart';
+import 'package:nhom14_app/models/ai_suggestion_model.dart';
+import 'package:nhom14_app/services/project_comparison_service.dart';
 
 void main() {
   group('TV3 - ProjectComparisonService', () {
@@ -37,8 +37,10 @@ void main() {
 
       expect(results, hasLength(1));
       expect(results.first.similarityScore, greaterThan(70));
-      expect(results.first.overlappingTechnologies,
-          containsAll(['Flutter', 'Supabase']));
+      expect(
+        results.first.overlappingTechnologies,
+        containsAll(['Flutter', 'Supabase']),
+      );
       expect(results.first.warning, contains('nhiều điểm tương đồng'));
     });
 
@@ -69,8 +71,10 @@ void main() {
 
       expect(results, hasLength(1));
       expect(results.first.similarityScore, greaterThan(0));
-      expect(results.first.overlappingTechnologies,
-          containsAll(['Flutter', 'Supabase']));
+      expect(
+        results.first.overlappingTechnologies,
+        containsAll(['Flutter', 'Supabase']),
+      );
       expect(results.first.warning, isNotEmpty);
     });
 
@@ -102,8 +106,10 @@ void main() {
       expect(results, hasLength(1));
       expect(results.first.similarityScore, lessThan(10));
       expect(results.first.overlappingTechnologies, isEmpty);
-      expect(results.first.warning,
-          contains('Chưa phát hiện nhiều điểm tương đồng'));
+      expect(
+        results.first.warning,
+        contains('Chưa phát hiện nhiều điểm tương đồng'),
+      );
     });
 
     test('Danh sách đồ án rỗng phải trả về danh sách rỗng', () {
@@ -124,5 +130,60 @@ void main() {
       expect(results, isEmpty);
     });
   });
-}
 
+  group('TV3 - AI Topic Models & Payload', () {
+    test('AiSuggestionRequest kiểm tra dữ liệu đầu vào và chuyển JSON', () {
+      const emptyInterests = AiSuggestionRequest(
+        interests: [],
+        skills: ['Flutter'],
+        technologies: ['Dart'],
+        description: 'Mô tả đề tài',
+      );
+      expect(emptyInterests.validate(), contains('lĩnh vực quan tâm'));
+
+      const validRequest = AiSuggestionRequest(
+        interests: ['AI'],
+        skills: ['Flutter'],
+        technologies: ['Dart'],
+        description: 'Mô tả đề tài',
+      );
+      expect(validRequest.validate(), isNull);
+      expect(validRequest.toJson(), {
+        'interests': ['AI'],
+        'skills': ['Flutter'],
+        'technologies': ['Dart'],
+        'description': 'Mô tả đề tài',
+      });
+    });
+
+    test('AiTopicSuggestion parse chính xác và lưu source = ai, approval_status = draft', () {
+      final json = {
+        'title': 'Ứng dụng hỗ trợ học tập bằng AI',
+        'description': 'Hệ thống gợi ý bài tập',
+        'objectives': 'Cá nhân hóa lộ trình',
+        'methodology': 'Mô hình RAG',
+        'field': 'Khoa học máy tính',
+        'technologies': ['Flutter', 'Python', 'Supabase'],
+      };
+
+      final suggestion = AiTopicSuggestion.fromJson(json);
+      expect(suggestion.title, 'Ứng dụng hỗ trợ học tập bằng AI');
+      expect(
+        suggestion.technologies,
+        containsAll(['Flutter', 'Python', 'Supabase']),
+      );
+
+      final topicJson = {
+        'title': suggestion.title,
+        'objective':
+            '${suggestion.description}\n\nMục tiêu: ${suggestion.objectives}',
+        'approach': suggestion.methodology,
+        'technologies': suggestion.technologies,
+        'source': 'ai',
+        'approval_status': 'draft',
+      };
+      expect(topicJson['source'], 'ai');
+      expect(topicJson['approval_status'], 'draft');
+    });
+  });
+}

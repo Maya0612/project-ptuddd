@@ -1,513 +1,304 @@
 # Nhóm 14 – 65KTPM
 ## TÊN ĐỀ TÀI: Hệ thống hỗ trợ định hướng và chuẩn bị đồ án tốt nghiệp cho sinh viên
 
-> Tài liệu tổng quan dành cho thành viên Nhóm 14 khi tham gia phát triển bài tập học phần **Phát triển Ứng dụng Di động (PTUDDD)**.
-
-## 1. Thông tin dự án
-
-| Nội dung | Thông tin |
-|---|---|
-| Nhóm | Nhóm 14 – 65KTPM |
-| Học phần | Phát triển Ứng dụng Di động (PTUDDD) |
-| Giảng viên hướng dẫn | ThS. Đỗ Oanh Cường |
-| Repository làm việc của nhóm | [`Maya0612/project-ptuddd`](https://github.com/Maya0612/project-ptuddd) |
-| Nhánh tích hợp nội bộ | `nhom14-65ktpm` |
-| Project Supabase | `n14-mobile-graduation-support` |
-| Frontend | Flutter |
-| Backend Cloud và Database | Supabase và PostgreSQL |
-| AI | AI API bên ngoài, được gọi qua backend/Edge Function phù hợp |
-
-**Mục tiêu:** Xây dựng ứng dụng đa nền tảng hỗ trợ sinh viên tra cứu đồ án các khóa trước, tham khảo và đối chiếu hướng đề tài bằng AI, quản lý đề tài cá nhân và lập kế hoạch chuẩn bị đồ án tốt nghiệp.
-
-## 2. Tài liệu cần đọc
-
-Thành viên cần đọc theo thứ tự:
-
-1. [`danhsachnhom.md`](./danhsachnhom.md) – Danh sách thành viên, phân công nhiệm vụ và hướng dẫn môi trường.
-2. [`docs/GIT_WORKFLOW.md`](./docs/GIT_WORKFLOW.md) – Quy trình Git/GitHub, branch, Issue, Project Board, Pull Request, review, merge và quy ước database.
-3. README và hướng dẫn ở thư mục gốc repository do giảng viên cung cấp – Tuân thủ cấu trúc, quy định và cách nộp bài của học phần. **Không tự ý sửa tài liệu gốc của giảng viên.**
-
-## 3. Phân công thành viên và branch
-
-Mỗi thành viên làm việc trên branch cá nhân cố định được phân công. Branch cá nhân được đồng bộ từ `nhom14-65ktpm`; Pull Request nội bộ luôn có base branch là `nhom14-65ktpm`.
-
-| Mã TV | Thành viên | Branch cá nhân | Phạm vi chính |
-|---|---|---|---|
-| TV1 | Đào Hà Thu – Trưởng nhóm | `feature/nhom14/foundation-auth` | Kiến trúc, cấu trúc Flutter, kết nối Supabase, Auth, `profiles`, RLS nền tảng, tổng hợp schema và tích hợp |
-| TV2 | Phạm Kim Anh | `feature/nhom14/project-repository` | Kho đồ án, `projects`, `fields`, `favorites`, tìm kiếm/lọc, đề xuất bổ sung và quy trình duyệt |
-| TV3 | Trần Đức Trung | `feature/nhom14/ai-suggestions` | AI gợi ý 3–5 hướng đề tài, đối chiếu với kho đồ án đã duyệt, tích hợp AI API qua backend/Edge Function |
-| TV4 | Trịnh Mạnh Đức | `feature/nhom14/personal-topics` | Quản lý đề tài cá nhân, `personal_topics`, lưu ý tưởng tự tạo hoặc từ AI |
-| TV5 | Vương Tiến Dũng | `feature/nhom14/planning-progress` | Lập kế hoạch, `plans`, `tasks`, thời hạn, trạng thái và tiến độ |
-
-Chi tiết đầu việc và tiêu chí hoàn thành xem trong GitHub Issues được giao cho từng thành viên.
-
-## 4. Phạm vi chức năng
-
-Hệ thống dự kiến gồm 5 nhóm chức năng:
-
-1. **Nền tảng và xác thực:** tài khoản, hồ sơ, vai trò và quyền truy cập.
-2. **Kho đồ án:** quản lý dữ liệu đồ án, lĩnh vực, tìm kiếm, yêu thích và đề xuất bổ sung đồ án.
-3. **AI định hướng:** nhận thông tin sở thích/kỹ năng, gợi ý 3–5 hướng đề tài và đối chiếu với dữ liệu đồ án đã được duyệt.
-4. **Đề tài cá nhân:** tạo, chỉnh sửa, theo dõi các đề tài sinh viên đang cân nhắc.
-5. **Kế hoạch và tiến độ:** lập kế hoạch, công việc, thời hạn và trạng thái thực hiện gắn với đề tài cá nhân.
-
-**Giới hạn phạm vi:** AI chỉ có vai trò tham khảo, không phê duyệt đề tài. “Lưu/đăng ký đề tài cá nhân” trong ứng dụng không đồng nghĩa với đăng ký đề tài chính thức tại nhà trường. Phiên bản đầu không mặc định bao gồm quản lý giảng viên hướng dẫn, lịch bảo vệ, chấm điểm, chat nội bộ hoặc huấn luyện mô hình AI riêng.
-
-## 5. Công nghệ và kiến trúc tổng quan
-
-### 5.1. Công nghệ
-
-| Thành phần | Công nghệ | Trách nhiệm |
-|---|---|---|
-| Ứng dụng | Flutter | Giao diện và logic phía client; định hướng Android và Windows |
-| Backend Cloud | Supabase | Cung cấp Auth, PostgreSQL, RLS và Edge Functions |
-| Cơ sở dữ liệu | PostgreSQL trên Supabase | Lưu dữ liệu quan hệ của hệ thống |
-| Xác thực | Supabase Auth | Đăng ký, đăng nhập, đăng xuất và quản lý phiên |
-| Phân quyền dữ liệu | PostgreSQL RLS | Kiểm soát quyền đọc/ghi theo người dùng và vai trò |
-| Xử lý server-side | Supabase Edge Functions khi cần | Xử lý nghiệp vụ cần bảo vệ khóa bí mật và gọi AI API |
-| AI | AI API bên ngoài | Sinh gợi ý và hỗ trợ đối chiếu đề tài |
-| Lưu tệp | Supabase Storage nếu cần | Lưu tài liệu được phép chia sẻ, nếu chức năng này nằm trong phạm vi |
-
-### 5.2. Sơ đồ kiến trúc
-
-```mermaid
-flowchart TB
-    U["Người dùng<br/>Sinh viên / Giảng viên / Admin"]
-    F["Flutter Application<br/>Android / Windows"]
-    S["Supabase Client"]
-    AUTH["Supabase Auth<br/>Đăng ký / Đăng nhập / Phiên"]
-    DB[("PostgreSQL<br/>profiles, projects, topics, plans...")]
-    RLS["Row Level Security<br/>Kiểm soát quyền truy cập"]
-    EF["Supabase Edge Functions<br/>Xử lý server-side"]
-    AI["External AI API"]
-    ST["Supabase Storage<br/>(Tùy nhu cầu)"]
-
-    U --> F
-    F --> S
-    S --> AUTH
-    S --> DB
-    DB --- RLS
-    F --> EF
-    EF --> AI
-    EF --> DB
-    F -. "Tệp đính kèm nếu có" .-> ST
-```
-
-**Diễn giải:**
-
-- Flutter là lớp giao diện, nhận thao tác và hiển thị kết quả.
-- Supabase Auth quản lý xác thực; PostgreSQL lưu dữ liệu nghiệp vụ.
-- RLS được bật và cấu hình phù hợp trên các bảng cần bảo vệ. Không chỉ dựa vào việc ẩn/hiện nút trên giao diện để phân quyền.
-- Khi cần gọi AI API có khóa bí mật, Flutter gửi yêu cầu tới Edge Function hoặc backend phù hợp; khóa bí mật chỉ được lưu ở môi trường server-side.
-- Không cần xây dựng một backend độc lập bằng Node.js/Java/Python trong phiên bản đầu nếu Supabase đáp ứng yêu cầu.
-
-### 5.3. Luồng xử lý tổng quát
-
-```mermaid
-flowchart TD
-    A["Người dùng mở ứng dụng"] --> B["Đăng ký / Đăng nhập"]
-    B --> C["Supabase Auth xác thực"]
-    C --> D["Đọc hồ sơ và vai trò từ profiles"]
-    D --> E["Truy cập chức năng theo quyền"]
-    E --> F["Tra cứu / quản lý dữ liệu trên PostgreSQL"]
-    E --> G["Yêu cầu AI gợi ý đề tài"]
-    G --> H["Backend / Edge Function gọi AI API"]
-    H --> I["Đối chiếu với kho đồ án đã duyệt"]
-    I --> J["Trả kết quả về Flutter"]
-    J --> K["Lưu đề tài cá nhân và lập kế hoạch nếu người dùng chọn"]
-```
-
-## 6. Cấu trúc cơ sở dữ liệu đã triển khai
-
-Cơ sở dữ liệu đã được triển khai trên Supabase Cloud dùng chung của Nhóm 14, gồm 7 bảng nghiệp vụ và 2 view. Các thành viên phát triển chức năng dựa trên schema này.
-
-### 6.1. Danh sách bảng và view
-
-| Bảng/View | Mục đích | Phụ trách |
-|---|---|---|
-| `profiles` | Hồ sơ và vai trò người dùng | TV1 |
-| `fields` | Danh mục lĩnh vực đồ án | TV2 |
-| `projects` | Kho đồ án tốt nghiệp | TV2 |
-| `favorites` | Danh sách đồ án yêu thích | TV2 |
-| `personal_topics` | Đề tài cá nhân của sinh viên | TV4 |
-| `plans` | Kế hoạch thực hiện đề tài | TV5 |
-| `tasks` | Công việc thuộc kế hoạch | TV5 |
-| `ai_published_projects` | View cung cấp dữ liệu đồ án đã duyệt cho AI | TV3 |
-| `plan_progress` | View tính tiến độ hoàn thành kế hoạch | TV5 |
-
-`auth.users` do Supabase Auth quản lý, không phải bảng nghiệp vụ do nhóm tự tạo.
-
-Không tạo bảng `ai_suggestions` trong phiên bản hiện tại. AI trả về 3–5 gợi ý; chỉ đề tài được sinh viên lựa chọn mới được lưu vào `personal_topics`.
-
-### 6.2. Quan hệ dữ liệu
-
-- `profiles.id` tham chiếu `auth.users.id`.
-- `projects.field_id` tham chiếu `fields.id`.
-- `projects.submitted_by` và `projects.reviewed_by` tham chiếu `auth.users.id`.
-- `favorites.user_id` tham chiếu `auth.users.id`.
-- `favorites.project_id` tham chiếu `projects.id`.
-- `personal_topics.user_id` tham chiếu `auth.users.id`.
-- `personal_topics.field_id` tham chiếu `fields.id`.
-- `plans.personal_topic_id` tham chiếu `personal_topics.id`.
-- `tasks.plan_id` tham chiếu `plans.id`.
-
-Bảng `favorites` sử dụng khóa chính kép `(user_id, project_id)` để ngăn lưu trùng đồ án.
-
-### 6.3. Danh sách trường dữ liệu
-
-| Bảng | Các trường |
-|---|---|
-| `profiles` | id, full_name, student_code, class_name, role, created_at, updated_at |
-| `fields` | id, name |
-| `projects` | id, student_code, student_name, class_name, title, supervisor_name, department_name, field_id, year, description, approach, technologies, status, submitted_by, reviewed_by, reviewed_at, created_at, updated_at |
-| `favorites` | user_id, project_id, created_at |
-| `personal_topics` | id, user_id, title, field_id, objective, approach, technologies, source, status, archived_at, created_at, updated_at |
-| `plans` | id, personal_topic_id, title, description, start_date, end_date, status, created_at, updated_at |
-| `tasks` | id, plan_id, phase, title, description, due_date, status, order_index, completed_at, created_at, updated_at |
-
-Kiểu dữ liệu, giá trị mặc định, constraints, grants, triggers và RLS được quy định chính thức trong các file migration SQL.
-
-### 6.4. Giá trị trạng thái
-
-| Trường | Giá trị hợp lệ |
-|---|---|
-| profiles.role | student, lecturer, admin |
-| projects.status | pending, published, rejected |
-| personal_topics.source | manual, ai |
-| personal_topics.status | exploring, preparing, in_progress, completed |
-| plans.status | active, completed, archived |
-| tasks.status | todo, in_progress, done |
-
-### 6.5. Phân quyền người dùng
-
-| Chức năng | Student | Lecturer | Admin |
-|---|---|---|---|
-| Xem và chỉnh sửa hồ sơ của mình | Có | Có | Có |
-| Tra cứu kho đồ án | Có | Có | Có |
-| Đề xuất bổ sung đồ án | Có | — | — |
-| Quản lý và duyệt kho đồ án | — | Có | Có |
-| Quản lý lĩnh vực | — | Có | Có |
-| Lưu đồ án yêu thích | Có | — | — |
-| AI gợi ý đề tài | Có | — | — |
-| Quản lý đề tài cá nhân | Có | — | — |
-| Quản lý kế hoạch và công việc cá nhân | Có | — | — |
-
-Vai trò được lấy từ bảng `profiles`. Việc phân quyền phải được thực thi tại database và backend, không chỉ dựa vào giao diện Flutter.
-
-### 6.6. Quy ước tích hợp theo thành viên
-
-**TV1 – Foundation Auth**
-
-- Sử dụng Supabase Auth để xác thực.
-- Trigger tự động tạo profile khi đăng ký.
-- Tài khoản đăng ký mới mặc định có role `student`.
-- Client chỉ được cập nhật `full_name`, `student_code`, `class_name` trên hồ sơ của mình.
-- Không cập nhật trực tiếp role hoặc updated_at từ Flutter.
-
-**TV2 – Project Repository**
-
-- Sử dụng `fields`, `projects`, `favorites`.
-- Đề xuất của sinh viên có trạng thái mặc định `pending`.
-- Sử dụng RPC `get_repository_projects`, `save_repository_project` và `review_project` cho nghiệp vụ quản lý kho của lecturer/admin.
-- Không sử dụng `select('*')` trực tiếp trên bảng projects bằng client authenticated.
-- Không hiển thị trái phép thông tin cá nhân của sinh viên các khóa trước.
-- Khi nhập dữ liệu đồ án cũ, hỗ trợ mã sinh viên, họ tên, lớp, tên đề tài, giáo viên hướng dẫn và bộ môn.
-- Không tạo thêm cột số thứ tự; số thứ tự được hiển thị tại giao diện.
-
-**TV3 – AI Suggestions**
-
-- Sử dụng view `ai_published_projects` để đối chiếu với kho đồ án đã duyệt.
-- Không sử dụng dữ liệu cá nhân của sinh viên khóa trước làm đầu vào AI.
-- Gọi AI API thông qua Edge Function hoặc backend bảo mật.
-- Không lưu API secret trong Flutter hoặc GitHub.
-- Chỉ chuyển đề tài được người dùng lựa chọn sang module TV4.
-
-**TV4 – Personal Topics**
-
-- Sử dụng bảng `personal_topics`.
-- Chỉ quản lý đề tài thuộc tài khoản sinh viên hiện tại.
-- Phân biệt nguồn đề tài `manual` và `ai`.
-- Sử dụng `archived_at` khi lưu trữ đề tài.
-- Không xóa đề tài đang có kế hoạch liên kết.
-
-**TV5 – Planning Progress**
-
-- Sử dụng bảng `plans`, `tasks` và view `plan_progress`.
-- Mỗi kế hoạch phải liên kết với một đề tài cá nhân.
-- Mỗi công việc phải liên kết với một kế hoạch.
-- Tiến độ được tính từ số công việc hoàn thành trên tổng số công việc.
-- Kế hoạch chưa có công việc có tiến độ 0%.
-- `completed_at` được đồng bộ bằng trigger.
-- Khi xóa kế hoạch, các công việc thuộc kế hoạch bị xóa theo.
-
-### 6.7. Migration SQL
-
-Các migration chính thức được lưu tại `nhom14-65ktpm/supabase/migrations/`.
-
-| Thứ tự | File | Nội dung |
-|---|---|---|
-| 1 | `20261128000001_foundation_auth.sql` | Profiles, Auth trigger, role và RLS nền tảng |
-| 2 | `20261128000002_project_repository.sql` | Fields, projects, favorites, RPC và AI view |
-| 3 | `20261128000003_personal_topics.sql` | Personal topics và RLS |
-| 4 | `20261128000004_planning_progress.sql` | Plans, tasks, triggers và progress view |
-
-**Lưu ý quan trọng:**
-
-- Bốn migration trên đã được thực thi thủ công bằng SQL Editor trên Supabase Cloud dùng chung.
-- Thành viên clone repository về không cần chạy lại migration.
-- Lịch sử migration của Supabase CLI chưa được thiết lập.
-- Không tự ý chạy `supabase db push`, `supabase db reset` hoặc migration repair trên project dùng chung.
-- Không chạy lại các migration cũ.
-- Mọi thay đổi schema phải được TV1 và thành viên phụ trách module thống nhất trước khi triển khai.
-- Các migration mới phát sinh phải được lưu trong Git và cập nhật tài liệu liên quan.
-
-Các bảng dưới đây là **danh sách định hướng**, chưa phải schema cuối cùng. Chỉ tạo hoặc thay đổi bảng trên Supabase dùng chung sau khi schema đã được đề xuất, rà soát và thống nhất theo `docs/GIT_WORKFLOW.md`.
-
-| Bảng | Mục đích | Phụ trách |
-|---|---|---|
-| `profiles` | Hồ sơ bổ sung và vai trò người dùng; liên kết `auth.users` | TV1 |
-| `projects` | Thông tin đồ án trong kho | TV2 |
-| `fields` | Danh mục lĩnh vực đồ án | TV2 |
-| `favorites` | Đồ án được người dùng lưu yêu thích | TV2 |
-| `personal_topics` | Đề tài cá nhân của sinh viên | TV4 |
-| `plans` | Kế hoạch chuẩn bị gắn với đề tài cá nhân | TV5 |
-| `tasks` | Công việc thuộc một kế hoạch | TV5 |
-| `ai_suggestions` | Chỉ tạo nếu nhóm thống nhất cần lưu lịch sử gợi ý AI | TV3 phối hợp TV1 |
-
-`auth.users` là bảng do Supabase Auth quản lý, không phải bảng nghiệp vụ do nhóm tự tạo.
-
-### 6.1. Quan hệ dữ liệu dự kiến
-
-```mermaid
-erDiagram
-    AUTH_USERS ||--|| PROFILES : "có hồ sơ"
-    PROFILES ||--o{ FAVORITES : "lưu"
-    PROJECTS ||--o{ FAVORITES : "được lưu"
-    FIELDS ||--o{ PROJECTS : "phân loại"
-    PROFILES ||--o{ PERSONAL_TOPICS : "sở hữu"
-    PERSONAL_TOPICS ||--o{ PLANS : "có kế hoạch"
-    PLANS ||--o{ TASKS : "gồm công việc"
-
-    AUTH_USERS {
-        uuid id PK
-    }
-    PROFILES {
-        uuid id PK, FK
-        text full_name
-        text role
-    }
-    FIELDS {
-        uuid id PK
-        text name
-    }
-    PROJECTS {
-        uuid id PK
-        uuid field_id FK
-        text title
-    }
-    FAVORITES {
-        uuid id PK
-        uuid user_id FK
-        uuid project_id FK
-    }
-    PERSONAL_TOPICS {
-        uuid id PK
-        uuid user_id FK
-        text title
-    }
-    PLANS {
-        uuid id PK
-        uuid personal_topic_id FK
-        text title
-    }
-    TASKS {
-        uuid id PK
-        uuid plan_id FK
-        text title
-    }
-```
-
-Sơ đồ chỉ thể hiện quan hệ dự kiến ở mức khái niệm. Kiểu dữ liệu, tên cột chính thức, cardinality, unique constraints, delete behavior và chính sách RLS phải được xác nhận trong ERD/schema chi tiết trước khi tạo migration.
-
-## 7. Cấu trúc thư mục nhóm
-
-```text
-project-ptuddd/
-├── README.md
-├── .gitignore
-└── nhom14-65ktpm/
-    ├── README.md
-    ├── danhsachnhom.md
-    ├── docs/
-    │   └── GIT_WORKFLOW.md
-    ├── supabase/
-    │   └── migrations/
-    │       ├── 20261128000001_foundation_auth.sql
-    │       ├── 20261128000002_project_repository.sql
-    │       ├── 20261128000003_personal_topics.sql
-    │       └── 20261128000004_planning_progress.sql
-    └── src/
-        ├── android/
-        ├── ios/
-        ├── windows/
-        ├── lib/
-        │   ├── core/
-        │   │   ├── supabase_config.dart
-        │   │   └── theme/
-        │   ├── models/
-        │   ├── screens/
-        │   ├── services/
-        │   └── main.dart
-        ├── test/
-        ├── env.json
-        └── pubspec.yaml
-```
-
-Đây là cấu trúc các thư mục chính, không liệt kê toàn bộ file mã nguồn.
-
-Thư mục `migrations_backup/` chỉ lưu migration cũ trên máy trưởng nhóm và không được đưa lên GitHub.
-
-Không tự ý thay đổi cấu trúc nộp bài hoặc tài liệu gốc do giảng viên quy định.
-## 8. Cấu hình môi trường và khởi chạy ứng dụng
-
-### 8.1. Yêu cầu môi trường
-
-- Flutter SDK và Dart SDK.
-- Git.
-- VS Code hoặc Android Studio.
-- Chrome để kiểm thử nhanh trên Web.
-- Android SDK nếu phát triển trên Android.
-- Visual Studio với bộ công cụ Desktop development with C++ nếu chạy Windows Desktop.
-
-Kiểm tra môi trường:
-
-```bash
-flutter doctor
-git --version
-```
-
-### 8.2. Clone repository
-
-Áp dụng cho thành viên chưa có repository trên máy:
-
-```bash
-git clone https://github.com/Maya0612/project-ptuddd.git
-cd project-ptuddd
-git switch nhom14-65ktpm
-```
-
-Thành viên đã có repository thực hiện đồng bộ theo `docs/GIT_WORKFLOW.md`, không cần clone lại.
-
-Sau khi đồng bộ, chuyển sang branch cá nhân được phân công để phát triển chức năng.
-
-### 8.3. Cài đặt dependencies
-
-```bash
-cd nhom14-65ktpm/src
-flutter pub get
-```
-
-### 8.4. Cấu hình Supabase
-
-File `env.json` đã được cung cấp trong repository tại `nhom14-65ktpm/src/env.json`.
-
-File chỉ chứa:
-
-- `SUPABASE_URL`: URL project Supabase dùng chung.
-- `SUPABASE_ANON_KEY`: Publishable Key dành cho client.
-
-Không cần tạo project Supabase mới hoặc tự thay đổi thông tin kết nối.
-
-Publishable Key được phép sử dụng trong ứng dụng client. Không thêm service_role key, secret key, database password hoặc AI API secret vào file này.
-
-### 8.5. Khởi chạy ứng dụng
-
-Kiểm tra thiết bị:
-
-```bash
-flutter devices
-```
-
-Chạy trên Chrome:
-
-```bash
-flutter run -d chrome --dart-define-from-file=env.json
-```
-
-Chạy trên Windows:
-
-```bash
-flutter run -d windows --dart-define-from-file=env.json
-```
-
-Chạy trên thiết bị Android đang kết nối:
-
-```bash
-flutter run --dart-define-from-file=env.json
-```
-
-### 8.6. Kiểm tra chất lượng code
-
-Trước khi commit:
-
-```bash
-flutter analyze
-flutter test --dart-define-from-file=env.json
-```
-
-Kiểm thử thêm các chức năng thực tế thuộc module được phân công.
-
-### 8.7. Tài khoản kiểm thử
-
-Hệ thống hỗ trợ ba vai trò:
-
-- Student.
-- Lecturer.
-- Admin.
-
-Thành viên sử dụng tài khoản đã đăng ký hoặc tài khoản kiểm thử do TV1 cung cấp nội bộ.
-
-Không lưu mật khẩu tài khoản kiểm thử trong README, mã nguồn, migration hoặc GitHub.
-
-Tài khoản đăng ký mới phải được tạo profile tự động với vai trò student. Việc cấp vai trò lecturer/admin do người quản trị có thẩm quyền thực hiện.
-
-### 8.8. Trạng thái Foundation Auth
-
-Foundation Auth đã được đồng bộ với schema database mới và kiểm thử thủ công các chức năng đăng ký, đăng nhập, đăng xuất, hồ sơ cá nhân và điều hướng theo vai trò.
-
-Các module nghiệp vụ còn lại tiếp tục được phát triển bởi TV2–TV5 theo phân công.
-
-Database dùng chung đã được triển khai. Thành viên không cần Docker, Supabase CLI hoặc chạy lại migration để khởi chạy Flutter với Supabase Cloud.
-
-## 9. Bảo mật
-
-- Chỉ sử dụng Supabase publishable/anon key trong Flutter.
-- File `env.json` hiện tại được phép lưu trong Git vì chỉ chứa URL và Publishable Key dành cho client.
-- Không commit `.env`, mật khẩu, Database Password, Supabase `service_role` key, secret key hoặc AI API secret.
-- Không nhúng khóa bí mật vào mã Flutter hoặc truyền khóa bí mật qua dart-define.
-- Bật RLS và duy trì chính sách phân quyền trên các bảng nghiệp vụ.
-- Không cấp quyền UPDATE toàn bộ bảng profiles cho authenticated.
-- Không cho người dùng tự thay đổi role.
-- Không vô hiệu hóa RLS để khắc phục lỗi permission denied.
-- Không sử dụng service_role key để vượt qua RLS từ Flutter.
-- Không cấp quyền quản trị Supabase không cần thiết cho thành viên.
-- Không đưa dữ liệu cá nhân hoặc tài liệu đồ án không được phép chia sẻ lên GitHub.
-- Chỉ sử dụng dữ liệu đồ án đã duyệt và không chứa thông tin cá nhân trong quá trình đối chiếu bằng AI.
-- Không tự ý sửa hoặc xóa dữ liệu dùng chung của thành viên khác.
-- Mọi thay đổi schema, grants, RPC, triggers và RLS phải được rà soát trước khi triển khai.
-
-Chi tiết quy trình bảo mật và database xem tại [docs/GIT_WORKFLOW.md](./docs/GIT_WORKFLOW.md).
-## 10. Quy trình đóng góp
-
-1. Đọc tài liệu nhóm và nhận GitHub Issue được giao.
-2. Làm việc trên branch cá nhân cố định.
-3. Đồng bộ branch cá nhân với `nhom14-65ktpm` trước khi bắt đầu phiên làm việc.
-4. Commit và push thay đổi lên branch cá nhân.
-5. Tạo Pull Request về `nhom14-65ktpm`, gắn Issue bằng `Refs #<issue_number>`.
-6. Thành viên khác review; sửa theo góp ý nếu có.
-7. Chỉ merge sau khi được approve và kiểm tra không còn conflict; sau merge mới chuyển Issue sang Done.
-8. Tiếp tục đồng bộ branch cá nhân theo hướng dẫn trong `docs/GIT_WORKFLOW.md`.
+> Tài liệu kỹ thuật và hướng dẫn tổng thể dự án học phần **Phát triển Ứng dụng Di động (PTUDDD)** – Nhóm 14.
 
 ---
 
-**Lưu ý:** README này mô tả định hướng hiện tại của nhóm. Các thành viên phát triển chức năng dựa trên schema và phân công hiện tại. Khi có thay đổi về database, kiến trúc hoặc phạm vi chức năng, TV1 có trách nhiệm cập nhật tài liệu và thông báo cho nhóm.
+## 1. Thông tin chung
+
+| Nội dung | Thông tin |
+|---|---|
+| **Nhóm thực hiện** | Nhóm 14 – Lớp 65KTPM |
+| **Học phần** | Phát triển Ứng dụng Di động (PTUDDD) |
+| **Giảng viên hướng dẫn** | ThS. Đỗ Oanh Cường |
+| **Repository dự án** | [`Maya0612/project-ptuddd`](https://github.com/Maya0612/project-ptuddd) |
+| **Nhánh làm việc tích hợp** | `feature/nhom14/final-integration` (nhánh cơ sở: `nhom14-65ktpm`) |
+| **Frontend** | Flutter (Dart SDK ^3.13.5, Flutter 3.24+) – Hỗ trợ Web & Android |
+| **Backend & Database** | Supabase (PostgreSQL 17, Row Level Security, RPC Functions) |
+| **Edge Functions & AI** | Supabase Edge Functions (Deno/TypeScript) tích hợp Google Gemini API |
+
+**Mục tiêu hệ thống:** Cung cấp nền tảng quản trị và hỗ trợ sinh viên trong suốt giai đoạn chuẩn bị đồ án tốt nghiệp: từ tra cứu kho đồ án khóa trước, nhận gợi ý và đối chiếu mức độ trùng lặp bằng AI, xây dựng đề tài cá nhân thông qua quy trình xét duyệt 2 cấp (Giảng viên → Admin), đến lập kế hoạch chi tiết và theo dõi tiến độ thực hiện.
+
+---
+
+## 2. Tài liệu liên quan
+
+1. [`danhsachnhom.md`](./danhsachnhom.md): Danh sách thành viên, tỷ lệ đóng góp và phân công module chi tiết.
+2. [`docs/GIT_WORKFLOW.md`](./docs/GIT_WORKFLOW.md): Quy ước Git, nhánh phát triển, quy trình Pull Request và chuẩn thiết kế CSDL.
+
+---
+
+## 3. Phân công module và vai trò thành viên
+
+| Mã TV | Thành viên | Phụ trách chính | Phạm vi nghiệp vụ tích hợp |
+|---|---|---|---|
+| **TV1** | **Đào Hà Thu** *(Trưởng nhóm)* | Foundation Auth & Quản trị tài khoản | - Kiến trúc Flutter & Supabase.<br>- Quản lý phiên, xác thực, hồ sơ cá nhân (`profiles`).<br>- Quy trình bắt buộc đổi mật khẩu (`must_change_password`).<br>- Admin cấp tài khoản và đặt lại mật khẩu (`manage-accounts`).<br>- Chuẩn hóa theme Burgundy và điều phối tích hợp. |
+| **TV2** | **Phạm Kim Anh** | Kho đồ án lịch sử | - Quản lý danh mục lĩnh vực (`fields`) và đồ án khóa trước (`projects`).<br>- Tra cứu, tìm kiếm đa tiêu chí, lọc theo bộ môn (`department_name`).<br>- Quyền Admin CRUD đồ án lịch sử qua RPC bảo mật.<br>- Chức năng lưu đồ án yêu thích (`favorites`) dành cho sinh viên. |
+| **TV3** | **Trần Đức Trung** | AI gợi ý & Đối chiếu đồ án | - Tích hợp Google Gemini API qua Supabase Edge Function (`ai-topic-suggestions`).<br>- Sinh 3–5 gợi ý đề tài theo sở thích, kỹ năng, định hướng.<br>- Thuật toán đối chiếu tương đồng với kho đồ án đã công bố (`ai_published_projects`).<br>- Tiếp nhận gợi ý AI lưu vào đề tài cá nhân dạng nháp. |
+| **TV4** | **Trịnh Mạnh Đức** | Quản lý đề tài & Xét duyệt 2 cấp | - Quản lý đề tài cá nhân của sinh viên (`personal_topics`).<br>- Hỗ trợ nguồn tạo thủ công (`manual`) hoặc từ AI (`ai`).<br>- Luồng sinh viên chọn GVHD và gửi duyệt đề tài.<br>- Quy trình xét duyệt 2 cấp: Giảng viên duyệt Cấp 1 → Admin duyệt Cấp 2.<br>- Xử lý từ chối kèm lý do, chỉnh sửa và gửi lại đề tài. |
+| **TV5** | **Vương Tiến Dũng** | Lập kế hoạch & Theo dõi tiến độ | - Quản lý kế hoạch chuẩn bị đồ án (`plans`) và công việc (`tasks`).<br>- Điều kiện tiên quyết: Chỉ đề tài đã phê duyệt (`approved`) mới được lập kế hoạch.<br>- Phân kỳ công việc (Chuẩn bị, Thực hiện, Báo cáo), thời hạn, trạng thái.<br>- Tự động tính toán tiến độ hoàn thành qua view `plan_progress`. |
+
+---
+
+## 4. Mô hình phân quyền người dùng (RBAC)
+
+Hệ thống thiết lập 3 vai trò người dùng độc lập:
+
+1. **Sinh viên (`student`):**
+   - Được Admin cấp tài khoản ban đầu; bắt buộc phải đổi mật khẩu lần đầu mới được thao tác nghiệp vụ.
+   - Tra cứu kho đồ án đã công bố, lọc theo lĩnh vực và bộ môn; lưu đồ án yêu thích.
+   - Nhận 3–5 gợi ý đề tài từ AI và đối chiếu trùng lặp với kho dữ liệu.
+   - Quản lý đề tài cá nhân, chọn giảng viên hướng dẫn và gửi đề tài đi xét duyệt (tối đa 1 đề tài đang xét duyệt hoặc đã duyệt).
+   - Lập kế hoạch, tạo danh sách công việc và cập nhật tiến độ khi đề tài đã được duyệt chính thức.
+2. **Giảng viên (`lecturer`):**
+   - Tra cứu kho đồ án đã công bố để tham khảo.
+   - Nhận danh sách đề xuất đề tài từ sinh viên đăng ký mình hướng dẫn.
+   - Xét duyệt Cấp 1: Phê duyệt (chuyển tiếp lên Admin) hoặc Từ chối (bắt buộc nhập lý do từ chối rõ ràng).
+3. **Quản trị viên (`admin`):**
+   - Quản lý toàn bộ danh mục lĩnh vực và toàn quyền CRUD dữ liệu kho đồ án lịch sử.
+   - Quản trị tài khoản người dùng: tạo tài khoản sinh viên/giảng viên, cấp lại mật khẩu tạm thời.
+   - Xét duyệt Cấp 2 (Cấp quyết định): Phê duyệt chính thức đề tài cá nhân hoặc Từ chối kèm lý do.
+
+---
+
+## 5. Kiến trúc hệ thống và luồng dữ liệu
+
+### 5.1. Sơ đồ kiến trúc tổng thể
+
+```mermaid
+flowchart TB
+    subgraph Client["Flutter Application (Web / Android)"]
+        UI["Giao diện người dùng (Burgundy Theme)"]
+        AUTH_GATE["AuthGate (Kiểm tra phiên & Bắt buộc đổi mật khẩu)"]
+        SVC["Application Services (Auth, Repo, AI, Topic, Plan)"]
+    end
+
+    subgraph Supabase["Supabase Cloud Platform"]
+        AUTH["Supabase Auth (JWT & Session)"]
+        
+        subgraph Functions["Supabase Edge Functions"]
+            EF_ACC["manage-accounts (Cấp & Reset mật khẩu)"]
+            EF_PWD["change-password (Đổi mật khẩu người dùng)"]
+            EF_AI["ai-topic-suggestions (Tạo 3-5 gợi ý & Validate)"]
+        end
+
+        subgraph Database["PostgreSQL 17 Database"]
+            TBL_PROF[("profiles")]
+            TBL_PROJ[("projects & fields")]
+            TBL_FAV[("favorites")]
+            TBL_TOPIC[("personal_topics")]
+            TBL_PLAN[("plans & tasks")]
+            VW_AI[("ai_published_projects")]
+            VW_PROG[("plan_progress")]
+            RLS{"Row Level Security & RPC"}
+        end
+    end
+
+    subgraph External["Dịch vụ ngoài"]
+        GEMINI["Google Generative Language API (Gemini)"]
+    end
+
+    UI --> AUTH_GATE --> SVC
+    SVC --> AUTH
+    SVC --> Functions
+    SVC --> RLS
+    RLS --> Database
+    EF_AI --> GEMINI
+```
+
+---
+
+### 5.2. Quy trình xác thực và kiểm soát đổi mật khẩu
+
+```mermaid
+flowchart TD
+    A["Admin tạo tài khoản sinh viên"] --> B["Cấp mật khẩu tạm thời"]
+    B --> C["Sinh viên đăng nhập lần đầu"]
+    C --> D{"must_change_password = true?"}
+    D -- "Đúng" --> E["Điều hướng bắt buộc sang ChangePasswordScreen"]
+    E --> F["Gọi Edge Function change-password"]
+    F --> G["Cập nhật mật khẩu mới & set must_change_password = false"]
+    G --> H["Truy cập HomeScreen theo phân quyền role"]
+    D -- "Sai" --> H
+```
+
+---
+
+### 5.3. Quy trình xét duyệt đề tài 2 cấp (Giảng viên → Admin)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor SV as Sinh viên
+    actor GV as Giảng viên hướng dẫn
+    actor AD as Quản trị viên (Admin)
+    participant DB as PostgreSQL (personal_topics)
+
+    SV->>DB: Tạo đề tài nháp (manual hoặc từ AI gợi ý)
+    SV->>DB: Chọn GVHD & Gửi duyệt (submit_personal_topic)
+    Note over DB: approval_status = 'pending_lecturer'<br/>Khóa chỉnh sửa nội dung
+    
+    GV->>DB: Xem hàng đợi duyệt (get_topic_review_queue)
+    alt Giảng viên từ chối Cấp 1
+        GV->>DB: review_topic_as_lecturer('rejected', lý_do)
+        Note over DB: approval_status = 'rejected_lecturer'
+        SV->>DB: Mở khóa: Sửa nội dung & Gửi duyệt lại từ đầu
+    else Giảng viên đồng ý Cấp 1
+        GV->>DB: review_topic_as_lecturer('approved')
+        Note over DB: approval_status = 'pending_admin'
+        
+        AD->>DB: Xem hàng đợi duyệt Cấp 2
+        alt Admin từ chối Cấp 2
+            AD->>DB: review_topic_as_admin('rejected', lý_do)
+            Note over DB: approval_status = 'rejected_admin'
+            SV->>DB: Mở khóa: Sửa nội dung & Gửi duyệt lại
+        else Admin phê duyệt Cấp 2
+            AD->>DB: review_topic_as_admin('approved')
+            Note over DB: approval_status = 'approved'<br/>Đề tài chính thức hoàn tất duyệt
+            SV->>DB: Kích hoạt quyền lập Kế hoạch & Quản lý tiến độ
+        end
+    end
+```
+
+---
+
+## 6. Cấu trúc cơ sở dữ liệu và bảo mật
+
+### 6.1. Bảng dữ liệu và View nghiệp vụ
+
+| Bảng / View | Mục đích sử dụng | Cơ chế bảo vệ chính |
+|---|---|---|
+| `profiles` | Thông tin người dùng, MSSV, lớp, vai trò (`role`), cờ `must_change_password`. | RLS: Người dùng chỉ được sửa `full_name`, `student_code`, `class_name` của chính mình. Cấm sửa role. |
+| `fields` | Danh mục chuyên ngành / lĩnh vực đồ án. | RLS: Đọc công khai cho authenticated; chỉ Admin được thêm/sửa/xóa. |
+| `projects` | Dữ liệu kho đồ án tốt nghiệp lịch sử các khóa trước. | RLS & RPC: Sinh viên/GV chỉ đọc bản ghi `published`. Admin CRUD qua RPC `save_historical_project` và `delete_repository_project`. |
+| `favorites` | Đồ án yêu thích của sinh viên (Khóa chính kép `user_id, project_id`). | RLS: Chỉ sinh viên được quản lý danh sách yêu thích của mình. |
+| `personal_topics` | Đề tài nghiên cứu cá nhân của sinh viên. | RLS & RPC: Sinh viên sở hữu; ràng buộc 1 đề tài active; quy trình duyệt 2 cấp; bảo mật lý do từ chối. |
+| `plans` | Kế hoạch thực hiện đề tài. | RLS: Ràng buộc khóa ngoại với `personal_topics`, chỉ tạo khi đề tài đã `approved`. |
+| `tasks` | Đầu việc thuộc kế hoạch (phase, title, description, due_date, status, order_index). | RLS: Chỉ chủ sở hữu kế hoạch được thêm, sửa, xóa, đánh dấu hoàn thành công việc. |
+| `ai_published_projects` | View cung cấp dữ liệu đồ án đối chiếu cho AI. | View bảo mật loại bỏ hoàn toàn thông tin định danh sinh viên (PII), chỉ hiển thị đồ án `published`. |
+| `plan_progress` | View thống kê tiến độ % hoàn thành của từng kế hoạch. | Tự động tính toán dựa trên tỷ lệ `tasks` trạng thái `done`. |
+
+### 6.2. Danh sách RPC (Stored Procedures) cốt lõi
+
+- `save_historical_project(p_data, p_project_id)`: Admin thêm mới hoặc cập nhật đồ án vào kho lịch sử.
+- `delete_repository_project(p_project_id)`: Admin xóa đồ án khỏi kho lịch sử.
+- `get_available_lecturers()`: Lấy danh sách giảng viên khả dụng để sinh viên chọn hướng dẫn.
+- `submit_personal_topic(p_topic_id, p_lecturer_id)`: Sinh viên gửi đề tài đi xét duyệt; kiểm tra chỉ cho phép tối đa 1 đề tài active.
+- `get_topic_review_queue()`: Lấy danh sách đề tài cần duyệt theo đúng cấp (Giảng viên thấy đề tài phân công cho mình; Admin thấy đề tài đã qua Cấp 1).
+- `review_topic_as_lecturer(p_topic_id, p_decision, p_reason)`: Giảng viên duyệt Cấp 1 (bắt buộc lý do nếu từ chối).
+- `review_topic_as_admin(p_topic_id, p_decision, p_reason)`: Admin duyệt Cấp 2 (bắt buộc lý do nếu từ chối).
+- `owns_personal_topic(p_topic_id)`: Kiểm tra quyền sở hữu đề tài đã duyệt trước khi thao tác kế hoạch.
+
+### 6.3. Supabase Edge Functions
+
+1. **`manage-accounts`**:
+   - Xác thực quyền `admin` và kiểm tra `must_change_password == false`.
+   - Tạo tài khoản sinh viên/giảng viên tự động với mật khẩu ngẫu nhiên an toàn.
+   - Hỗ trợ Admin đặt lại mật khẩu cho tài khoản người dùng khi quên mật khẩu.
+2. **`change-password`**:
+   - Xác thực người dùng hiện tại; kiểm tra mật khẩu cũ hợp lệ trước khi cập nhật mật khẩu mới.
+   - Cập nhật cờ `must_change_password = false` để giải phóng quyền truy cập ứng dụng.
+3. **`ai-topic-suggestions`**:
+   - Chỉ cho phép sinh viên đã hoàn thành đổi mật khẩu sử dụng.
+   - Nhận sở thích, kỹ năng, định hướng; gọi Google Gemini API với schema bắt buộc trả về từ **3 đến 5 đề tài**.
+   - Kiểm tra tính hợp lệ của từng trường dữ liệu trả về trước khi phản hồi về ứng dụng client.
+   - Tuyệt đối bảo mật `GEMINI_API_KEY` phía server, không để lộ cho client.
+
+---
+
+## 7. Cấu trúc thư mục mã nguồn
+
+```text
+nhom14-65ktpm/
+├── danhsachnhom.md                     # Bảng phân công và danh sách thành viên
+├── README.md                           # Tài liệu tổng quan kỹ thuật dự án
+├── docs/
+│   └── GIT_WORKFLOW.md                 # Quy chuẩn phát triển Git/GitHub
+├── supabase/
+│   ├── config.jsonc                    # Cấu hình dự án Supabase & Functions
+│   ├── functions/
+│   │   ├── _shared/                    # Module xác thực & CORS dùng chung
+│   │   ├── ai-topic-suggestions/       # Edge Function gợi ý đề tài bằng Gemini
+│   │   ├── change-password/            # Edge Function đổi mật khẩu bắt buộc
+│   │   └── manage-accounts/            # Edge Function cấp & reset tài khoản
+│   └── migrations/                     # 10 migration SQL schema, RLS và RPC
+└── src/
+    ├── pubspec.yaml                    # Cấu hình dependencies Flutter
+    ├── env.json.example                # File mẫu cấu hình kết nối Supabase
+    ├── env.json                        # Cấu hình runtime (đã bảo mật)
+    ├── lib/
+    │   ├── core/                       # Cấu hình Supabase & AppTheme Burgundy
+    │   ├── models/                     # Data Models (Profile, Project, Topic, Plan, AI)
+    │   ├── screens/                    # Màn hình giao diện theo từng phân hệ nghiệp vụ
+    │   ├── services/                   # Business Services kết nối Database & Edge Functions
+    │   ├── widgets/                    # UI Components tái sử dụng & Badges trạng thái
+    │   └── main.dart                   # Điểm khởi chạy ứng dụng
+    └── test/                           # Bộ kiểm thử tự động (Unit & Widget Tests)
+```
+
+---
+
+## 8. Hướng dẫn cài đặt và khởi chạy ứng dụng
+
+### 8.1. Yêu cầu môi trường
+
+- **Flutter SDK:** Phiên bản 3.24 trở lên (khuyến nghị Flutter 3.47+ với Dart SDK `^3.13.5`).
+- **Google Chrome:** Dùng để chạy và kiểm thử nhanh trên nền tảng Web.
+- **Android Studio / Android SDK:** Chạy trên máy ảo Android (AVD) hoặc thiết bị thật.
+
+### 8.2. Cấu hình biến môi trường kết nối
+
+Đảm bảo file `nhom14-65ktpm/src/env.json` tồn tại với nội dung cấu hình client:
+```json
+{
+  "SUPABASE_URL": "https://<your-project-id>.supabase.co",
+  "SUPABASE_ANON_KEY": "<your-publishable-anon-key>"
+}
+```
+*(Chỉ sử dụng anon/publishable key; không đặt service_role key hoặc secret key vào file này).*
+
+### 8.3. Khởi chạy ứng dụng
+
+Di chuyển vào thư mục chứa mã nguồn Flutter:
+```powershell
+cd nhom14-65ktpm\src
+```
+
+1. **Chạy trên trình duyệt Google Chrome (Web):**
+   ```powershell
+   flutter run -d chrome
+   ```
+
+2. **Chạy trên máy ảo hoặc thiết bị Android:**
+   - Liệt kê danh sách thiết bị đang kết nối:
+     ```powershell
+     flutter devices
+     ```
+   - Chạy trên thiết bị Android:
+     ```powershell
+     flutter run -d android
+     ```
+     *(hoặc chỉ định thiết bị cụ thể: `flutter run -d emulator-5554`)*
+
+### 8.4. Kiểm tra chất lượng mã nguồn và kiểm thử tự động
+
+Thực hiện kiểm tra tĩnh và chạy kiểm thử tự động trực tiếp với cờ `--no-pub`:
+```powershell
+cd nhom14-65ktpm\src
+
+# Kiểm tra phân tích tĩnh (phải đạt No issues found)
+flutter analyze --no-pub
+
+# Chạy bộ kiểm thử tự động tích hợp
+flutter test test/two_level_approval_test.dart test/ai_project_comparison_service_test.dart test/home_screen_test.dart test/personal_topic_model_test.dart test/planning_tab_screen_test.dart --no-pub
+```
+
+---
+
+## 9. Nguyên tắc an toàn và bảo mật thông tin
+
+1. **Bảo mật khóa API:** Mọi tương tác với Google Gemini API đều được đóng gói trong Edge Function `ai-topic-suggestions`. Khóa `GEMINI_API_KEY` chỉ được lưu trong Supabase Secrets, tuyệt đối không xuất hiện trong mã nguồn client Flutter hay lịch sử Git.
+2. **Không tự do đăng ký tài khoản:** Ứng dụng loại bỏ luồng đăng ký mở ngoài màn hình đăng nhập. Tài khoản do Admin cấp phát tập trung nhằm đảm bảo đúng đối tượng sinh viên/giảng viên và bảo mật hệ thống.
+3. **Bảo vệ dữ liệu bằng RLS:** Toàn bộ quyền thao tác dữ liệu được thực thi bởi PostgreSQL Row Level Security và các Security Definer Functions kiểm tra vai trò tại server, không phụ thuộc vào trạng thái ẩn/hiện nút trên UI Flutter.
+4. **Bảo vệ dữ liệu cá nhân (PII):** View `ai_published_projects` và giao diện tra cứu đồ án lịch sử của sinh viên/giảng viên không để lộ thông tin liên lạc hay dữ liệu nhạy cảm của các sinh viên khóa trước.

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nhom14_app/core/theme/app_theme.dart';
+import 'package:nhom14_app/screens/ai_suggestion_screen.dart';
 import 'package:nhom14_app/screens/home_screen.dart';
 import 'package:nhom14_app/screens/manage_accounts_screen.dart';
-import 'package:nhom14_app/screens/module_placeholder_screen.dart';
 import 'package:nhom14_app/screens/project_approval_screen.dart';
 import 'package:nhom14_app/screens/project_repository_screen.dart';
 
@@ -55,14 +55,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('quick_access_2')));
       await tester.pumpAndSettle();
 
-      // Màn hình placeholder tương ứng xuất hiện với thông tin TV phụ trách
-      expect(find.byType(ModulePlaceholderScreen), findsOneWidget);
-      expect(find.text('AI gợi ý & đối chiếu đề tài'), findsWidgets);
-      expect(find.text('Phụ trách: TV3 – Trần Đức Trung'), findsOneWidget);
-      expect(
-        find.text('Module đang trong quá trình phát triển'),
-        findsOneWidget,
-      );
+      // Màn hình AI thật xuất hiện
+      expect(find.byType(AiSuggestionScreen), findsOneWidget);
+      expect(find.text('AI gợi ý đề tài'), findsWidgets);
 
       // 4. Quay lại tab Tổng quan bằng Navigation Sidebar
       await tester.tap(find.byKey(const ValueKey('nav_item_0')));

@@ -115,6 +115,7 @@ class PersonalTopicService {
       'approach': approach,
       'technologies': technologies,
       'source': 'ai',
+      'approval_status': 'draft',
     };
 
     final response = await _supabase
