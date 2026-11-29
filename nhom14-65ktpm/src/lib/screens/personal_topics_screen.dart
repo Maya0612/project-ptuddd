@@ -411,23 +411,20 @@ class _PersonalTopicsScreenState extends State<PersonalTopicsScreen> {
       ),
       body: Column(
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              children: [
-                _buildFilterChip('Tất cả', 'all'),
-                const SizedBox(width: 8),
-                _buildFilterChip('Ý tưởng', 'exploring'),
-                const SizedBox(width: 8),
-                _buildFilterChip('Chuẩn bị', 'preparing'),
-                const SizedBox(width: 8),
-                _buildFilterChip('Đang phát triển', 'in_progress'),
-                const SizedBox(width: 8),
-                _buildFilterChip('Hoàn thành', 'completed'),
-              ],
-            ),
+                  Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              _buildFilterChip('Tất cả', 'all'),
+              _buildFilterChip('Ý tưởng', 'idea'),
+              _buildFilterChip('Đang phát triển', 'in_progress'),
+              _buildFilterChip('Hoàn thành', 'completed'),
+            ],
           ),
+        ),
+
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
