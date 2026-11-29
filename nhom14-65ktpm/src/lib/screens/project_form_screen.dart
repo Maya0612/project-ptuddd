@@ -473,7 +473,7 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
                       if (_isManager) ...[
                         const Divider(height: 32, color: AppColors.border),
                         const Text(
-                          'Thông tin lưu trữ (Dành cho Quản trị / Giảng viên)',
+                          'Thông tin lưu trữ',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
