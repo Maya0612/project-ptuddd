@@ -3,7 +3,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/personal_topic_model.dart';
 
 class PersonalTopicService {
-  final SupabaseClient _supabase = Supabase.instance.client;
+  PersonalTopicService({SupabaseClient? client})
+    : _supabase = client ?? Supabase.instance.client;
+
+  final SupabaseClient _supabase;
 
   String get _currentUserId {
     final user = _supabase.auth.currentUser;
@@ -33,6 +36,20 @@ class PersonalTopicService {
         .from('personal_topics')
         .select('*, fields(name)')
         .eq('user_id', _currentUserId)
+        .order('created_at', ascending: false);
+
+    return response
+        .map((json) => PersonalTopic.fromJson(Map<String, dynamic>.from(json)))
+        .toList();
+  }
+
+  Future<List<PersonalTopic>> fetchApprovedPersonalTopics() async {
+    _requireSignedInUser();
+    final response = await _supabase
+        .from('personal_topics')
+        .select('*, fields(name)')
+        .eq('user_id', _currentUserId)
+        .eq('approval_status', 'approved')
         .order('created_at', ascending: false);
 
     return response
@@ -83,7 +100,7 @@ class PersonalTopicService {
     return PersonalTopic.fromJson(response);
   }
 
-  // 4. Chỉnh sửa thông tin hoặc cập nhật trạng thái đề tài
+  // 4. Chỉnh sửa thông tin đề tài; trạng thái tiến độ do planning tự đồng bộ.
   Future<void> updateTopic(PersonalTopic topic) async {
     if (topic.id == null) return;
     await _supabase

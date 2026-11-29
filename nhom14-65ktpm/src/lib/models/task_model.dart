@@ -29,6 +29,9 @@ class TaskModel {
     required this.phase,
     this.description,
     this.dueDate,
+    this.referenceUrl,
+    this.attachmentUrl,
+    this.attachmentName,
     required this.status,
     required this.orderIndex,
     this.completedAt,
@@ -42,6 +45,9 @@ class TaskModel {
   final String? phase;
   final String? description;
   final DateTime? dueDate;
+  final String? referenceUrl;
+  final String? attachmentUrl;
+  final String? attachmentName;
   final TaskStatus status;
   final int orderIndex;
   final DateTime? completedAt;
@@ -59,6 +65,9 @@ class TaskModel {
       phase: json['phase'] as String?,
       description: json['description'] as String?,
       dueDate: dueDate == null ? null : DateTime.parse(dueDate),
+      referenceUrl: json['reference_url'] as String?,
+      attachmentUrl: json['attachment_url'] as String?,
+      attachmentName: json['attachment_name'] as String?,
       status: TaskStatus.fromDatabaseValue(json['status'] as String),
       orderIndex: json['order_index'] as int,
       completedAt: completedAt == null ? null : DateTime.parse(completedAt),
@@ -75,6 +84,9 @@ class TaskModel {
       'phase': phase,
       'description': description,
       'due_date': dueDate?.toIso8601String().split('T').first,
+      'reference_url': referenceUrl,
+      'attachment_url': attachmentUrl,
+      'attachment_name': attachmentName,
       'status': status.toDatabaseValue(),
       'order_index': orderIndex,
       'completed_at': completedAt?.toIso8601String(),

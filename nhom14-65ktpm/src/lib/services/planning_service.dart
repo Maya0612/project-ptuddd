@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/supabase_config.dart';
@@ -23,6 +24,16 @@ class PlanningServiceException implements Exception {
     final errorDetails = details == null ? '' : ' Details: $details';
     return '$operation failed$errorCode: $message$errorDetails';
   }
+}
+
+class TaskAttachmentCleanupException implements Exception {
+  const TaskAttachmentCleanupException(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() =>
+      'Công việc đã xóa nhưng không thể xóa tệp đính kèm: $cause';
 }
 
 class PlanningService {
@@ -53,6 +64,19 @@ class PlanningService {
 
   Future<PlanModel> createPlan(PlanModel plan) async {
     _requireSignedInUser();
+    final approvedTopic = await _execute<Map<String, dynamic>?>(
+      'Check topic approval',
+      () => _client
+          .from('personal_topics')
+          .select('id')
+          .eq('id', plan.personalTopicId)
+          .eq('approval_status', 'approved')
+          .maybeSingle(),
+    );
+    if (approvedTopic == null) {
+      throw StateError('Chỉ có thể lập kế hoạch cho đề tài đã được duyệt.');
+    }
+
     final row = await _execute<Map<String, dynamic>>(
       'Create plan',
       () => _client.from('plans').insert(_planValues(plan)).select().single(),
@@ -78,11 +102,7 @@ class PlanningService {
     _requireSignedInUser();
     final rows = await _execute<List<Map<String, dynamic>>>(
       'Delete plan',
-      () => _client
-          .from('plans')
-          .delete()
-          .eq('id', planId)
-          .select('id'),
+      () => _client.from('plans').delete().eq('id', planId).select('id'),
     );
     if (rows.isEmpty) {
       throw StateError(
@@ -117,6 +137,46 @@ class PlanningService {
     return TaskModel.fromJson(Map<String, dynamic>.from(row));
   }
 
+  Future<String> uploadTaskAttachment(
+    PlatformFile file, {
+    required String taskId,
+  }) async {
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      throw StateError('A signed-in user is required to upload attachments.');
+    }
+    if (taskId.isEmpty || taskId.contains('/')) {
+      throw ArgumentError.value(
+        taskId,
+        'taskId',
+        'Must be a single path part.',
+      );
+    }
+
+    final bytes = await file.readAsBytes();
+    final safeName = file.name.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    final fileName = safeName.isEmpty ? 'attachment' : safeName;
+    final objectPath =
+        '${user.id}/$taskId/${DateTime.now().toUtc().microsecondsSinceEpoch}_$fileName';
+
+    await _client.storage
+        .from('task-attachments')
+        .uploadBinary(objectPath, bytes);
+    return objectPath;
+  }
+
+  Future<String> createTaskAttachmentSignedUrl(String objectPath) async {
+    _requireOwnAttachmentPath(objectPath);
+    return _client.storage
+        .from('task-attachments')
+        .createSignedUrl(objectPath, 60 * 60);
+  }
+
+  Future<void> deleteTaskAttachment(String objectPath) async {
+    _requireOwnAttachmentPath(objectPath);
+    await _client.storage.from('task-attachments').remove([objectPath]);
+  }
+
   Future<TaskModel> updateTask(TaskModel task) async {
     _requireSignedInUser();
     final row = await _execute<Map<String, dynamic>>(
@@ -133,18 +193,37 @@ class PlanningService {
 
   Future<void> deleteTask({required String taskId}) async {
     _requireSignedInUser();
-    final rows = await _execute<List<Map<String, dynamic>>>(
-      'Delete task',
+    final task = await _execute<Map<String, dynamic>?>(
+      'Load task attachment',
       () => _client
           .from('tasks')
-          .delete()
+          .select('attachment_url')
           .eq('id', taskId)
-          .select('id'),
+          .maybeSingle(),
+    );
+    if (task == null) {
+      throw StateError(
+        'Task not found or the user is not allowed to delete it.',
+      );
+    }
+
+    final rows = await _execute<List<Map<String, dynamic>>>(
+      'Delete task',
+      () => _client.from('tasks').delete().eq('id', taskId).select('id'),
     );
     if (rows.isEmpty) {
       throw StateError(
         'Task not found or the user is not allowed to delete it.',
       );
+    }
+
+    final attachmentPath = task['attachment_url'] as String?;
+    if (attachmentPath != null) {
+      try {
+        await deleteTaskAttachment(attachmentPath);
+      } catch (error) {
+        throw TaskAttachmentCleanupException(error);
+      }
     }
   }
 
@@ -183,6 +262,9 @@ class PlanningService {
       'title': task.title,
       'description': task.description,
       'due_date': task.dueDate?.toIso8601String().split('T').first,
+      'reference_url': task.referenceUrl,
+      'attachment_url': task.attachmentUrl,
+      'attachment_name': task.attachmentName,
       'status': task.status.toDatabaseValue(),
       'order_index': task.orderIndex,
     };
@@ -198,6 +280,16 @@ class PlanningService {
         code: error.code,
         details: error.details?.toString(),
       );
+    }
+  }
+
+  void _requireOwnAttachmentPath(String objectPath) {
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      throw StateError('A signed-in user is required for attachments.');
+    }
+    if (objectPath.split('/').first != user.id) {
+      throw StateError('You can only access your own task attachments.');
     }
   }
 }
