@@ -1,52 +1,13 @@
 BEGIN;
 
 ALTER TABLE public.tasks
-    ADD COLUMN reference_url TEXT,
-    ADD COLUMN attachment_url TEXT,
-    ADD COLUMN attachment_name TEXT;
+    ADD COLUMN reference_url TEXT;
 
-COMMENT ON COLUMN public.tasks.attachment_url IS
-    'Private task-attachments Storage object path, not a public URL.';
-
-GRANT INSERT (reference_url, attachment_url, attachment_name)
+GRANT INSERT (reference_url)
     ON public.tasks TO authenticated;
 
-GRANT UPDATE (reference_url, attachment_url, attachment_name)
+GRANT UPDATE (reference_url)
     ON public.tasks TO authenticated;
-
-INSERT INTO storage.buckets (id, name, public)
-VALUES ('task-attachments', 'task-attachments', FALSE)
-ON CONFLICT (id) DO UPDATE SET public = FALSE;
-
-CREATE POLICY task_attachments_select_own
-    ON storage.objects
-    FOR SELECT
-    TO authenticated
-    USING (
-        bucket_id = 'task-attachments'
-        AND (storage.foldername(name))[1] = (SELECT auth.uid()::TEXT)
-        AND (SELECT public.get_my_role()) = 'student'
-    );
-
-CREATE POLICY task_attachments_insert_own
-    ON storage.objects
-    FOR INSERT
-    TO authenticated
-    WITH CHECK (
-        bucket_id = 'task-attachments'
-        AND (storage.foldername(name))[1] = (SELECT auth.uid()::TEXT)
-        AND (SELECT public.get_my_role()) = 'student'
-    );
-
-CREATE POLICY task_attachments_delete_own
-    ON storage.objects
-    FOR DELETE
-    TO authenticated
-    USING (
-        bucket_id = 'task-attachments'
-        AND (storage.foldername(name))[1] = (SELECT auth.uid()::TEXT)
-        AND (SELECT public.get_my_role()) = 'student'
-    );
 
 CREATE OR REPLACE FUNCTION public.sync_personal_topic_progress(
     p_topic_id UUID
@@ -166,5 +127,19 @@ CREATE TRIGGER tasks_sync_personal_topic_progress
     AFTER INSERT OR UPDATE OR DELETE ON public.tasks
     FOR EACH ROW
     EXECUTE FUNCTION public.sync_topic_progress_after_task_change();
+
+DO $$
+DECLARE
+    v_topic_id UUID;
+BEGIN
+    FOR v_topic_id IN
+        SELECT id
+        FROM public.personal_topics
+        WHERE approval_status = 'approved'
+    LOOP
+        PERFORM public.sync_personal_topic_progress(v_topic_id);
+    END LOOP;
+END;
+$$;
 
 COMMIT;

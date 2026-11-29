@@ -72,8 +72,6 @@ class _FakePlanningService extends PlanningService {
       description: task.description,
       dueDate: task.dueDate,
       referenceUrl: task.referenceUrl,
-      attachmentUrl: task.attachmentUrl,
-      attachmentName: task.attachmentName,
       status: task.status,
       orderIndex: task.orderIndex,
       completedAt: task.completedAt,

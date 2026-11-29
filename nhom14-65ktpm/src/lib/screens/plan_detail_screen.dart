@@ -1,4 +1,3 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -62,8 +61,8 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
     setState(() => _isMutating = true);
     try {
       final saved = task == null
-          ? await _createTaskWithAttachment(result)
-          : await _updateTaskWithAttachment(task, result);
+          ? await _service.createTask(_taskFromForm(result, null, id: ''))
+          : await _service.updateTask(_taskFromForm(result, task, id: task.id));
       if (!mounted) return;
 
       setState(() {
@@ -85,112 +84,10 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
     }
   }
 
-  Future<TaskModel> _createTaskWithAttachment(_TaskFormData data) async {
-    final created = await _service.createTask(
-      _taskFromForm(data, null, id: ''),
-    );
-    if (data.attachment == null) return created;
-
-    String? uploadedPath;
-    try {
-      uploadedPath = await _service.uploadTaskAttachment(
-        data.attachment!,
-        taskId: created.id,
-      );
-      return await _service.updateTask(
-        _taskFromForm(
-          data,
-          created,
-          id: created.id,
-          attachmentUrl: uploadedPath,
-          attachmentName: data.attachment!.name,
-        ),
-      );
-    } catch (error) {
-      final cleanupErrors = <Object>[];
-      if (uploadedPath != null) {
-        try {
-          await _service.deleteTaskAttachment(uploadedPath);
-        } catch (cleanupError) {
-          cleanupErrors.add(cleanupError);
-        }
-      }
-      try {
-        await _service.deleteTask(taskId: created.id);
-      } catch (cleanupError) {
-        cleanupErrors.add(cleanupError);
-      }
-      if (cleanupErrors.isNotEmpty) {
-        throw StateError(
-          'Không thể lưu công việc: $error. '
-          'Dọn dữ liệu tạm cũng thất bại: ${cleanupErrors.join('; ')}',
-        );
-      }
-      rethrow;
-    }
-  }
-
-  Future<TaskModel> _updateTaskWithAttachment(
-    TaskModel task,
-    _TaskFormData data,
-  ) async {
-    String? uploadedPath;
-    late final TaskModel saved;
-    try {
-      if (data.attachment != null) {
-        uploadedPath = await _service.uploadTaskAttachment(
-          data.attachment!,
-          taskId: task.id,
-        );
-      }
-
-      saved = await _service.updateTask(
-        _taskFromForm(
-          data,
-          task,
-          id: task.id,
-          attachmentUrl:
-              uploadedPath ??
-              (data.removeAttachment ? null : task.attachmentUrl),
-          attachmentName: uploadedPath == null
-              ? (data.removeAttachment ? null : task.attachmentName)
-              : data.attachment!.name,
-        ),
-      );
-    } catch (error) {
-      if (uploadedPath != null) {
-        try {
-          await _service.deleteTaskAttachment(uploadedPath);
-        } catch (cleanupError) {
-          throw StateError(
-            'Không thể lưu công việc: $error. '
-            'Không thể xóa tệp vừa tải lên: $cleanupError',
-          );
-        }
-      }
-      rethrow;
-    }
-
-    if (task.attachmentUrl != null &&
-        task.attachmentUrl != saved.attachmentUrl) {
-      try {
-        await _service.deleteTaskAttachment(task.attachmentUrl!);
-      } catch (error) {
-        _showMessage(
-          'Đã lưu công việc nhưng không thể xóa tệp cũ: $error',
-          isError: true,
-        );
-      }
-    }
-    return saved;
-  }
-
   TaskModel _taskFromForm(
     _TaskFormData data,
     TaskModel? original, {
     required String id,
-    String? attachmentUrl,
-    String? attachmentName,
   }) {
     final now = DateTime.now().toUtc();
     return TaskModel(
@@ -201,8 +98,6 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
       description: data.description,
       dueDate: data.dueDate,
       referenceUrl: data.referenceUrl,
-      attachmentUrl: attachmentUrl,
-      attachmentName: attachmentName,
       status: original?.status ?? TaskStatus.todo,
       orderIndex: data.orderIndex,
       completedAt: original?.completedAt,
@@ -231,28 +126,6 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
     } catch (error) {
       if (mounted) {
         _showMessage('Không thể mở đường dẫn tham khảo: $error', isError: true);
-      }
-    }
-  }
-
-  Future<void> _openAttachment(TaskModel task) async {
-    final objectPath = task.attachmentUrl;
-    if (objectPath == null) return;
-
-    try {
-      final signedUrl = await _service.createTaskAttachmentSignedUrl(
-        objectPath,
-      );
-      final opened = await launchUrl(
-        Uri.parse(signedUrl),
-        mode: LaunchMode.externalApplication,
-      );
-      if (!opened && mounted) {
-        _showMessage('Không thể mở tệp đính kèm.', isError: true);
-      }
-    } catch (error) {
-      if (mounted) {
-        _showMessage('Không thể mở tệp đính kèm: $error', isError: true);
       }
     }
   }
@@ -306,12 +179,6 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
       setState(() => _tasks.removeWhere((item) => item.id == task.id));
       _showMessage('Đã xóa công việc.');
     } catch (error) {
-      if (error is TaskAttachmentCleanupException) {
-        if (!mounted) return;
-        setState(() => _tasks.removeWhere((item) => item.id == task.id));
-        _showMessage(error.toString(), isError: true);
-        return;
-      }
       if (mounted) {
         _showMessage('Không thể xóa công việc: $error', isError: true);
       }
@@ -598,30 +465,14 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
                 ),
               ),
             ],
-            if (task.referenceUrl?.isNotEmpty == true ||
-                task.attachmentUrl?.isNotEmpty == true) ...[
+            if (task.referenceUrl?.isNotEmpty == true) ...[
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 4,
-                runSpacing: 4,
-                children: [
-                  if (task.referenceUrl?.isNotEmpty == true)
-                    TextButton.icon(
-                      onPressed: _isMutating
-                          ? null
-                          : () => _openReference(task.referenceUrl!),
-                      icon: const Icon(Icons.link_rounded, size: 18),
-                      label: const Text('Tài liệu tham khảo'),
-                    ),
-                  if (task.attachmentUrl?.isNotEmpty == true)
-                    TextButton.icon(
-                      onPressed: _isMutating
-                          ? null
-                          : () => _openAttachment(task),
-                      icon: const Icon(Icons.attach_file_rounded, size: 18),
-                      label: Text(task.attachmentName ?? 'Tệp đính kèm'),
-                    ),
-                ],
+              TextButton.icon(
+                onPressed: _isMutating
+                    ? null
+                    : () => _openReference(task.referenceUrl!),
+                icon: const Icon(Icons.link_rounded, size: 18),
+                label: const Text('Tài liệu tham khảo'),
               ),
             ],
             const SizedBox(height: 8),
@@ -730,8 +581,6 @@ class _TaskFormData {
     required this.referenceUrl,
     required this.dueDate,
     required this.orderIndex,
-    this.attachment,
-    this.removeAttachment = false,
   });
 
   final String title;
@@ -740,8 +589,6 @@ class _TaskFormData {
   final String? referenceUrl;
   final DateTime? dueDate;
   final int orderIndex;
-  final PlatformFile? attachment;
-  final bool removeAttachment;
 }
 
 class _TaskFormDialog extends StatefulWidget {
@@ -761,8 +608,6 @@ class _TaskFormDialogState extends State<_TaskFormDialog> {
   late final TextEditingController _orderController;
   late final TextEditingController _referenceUrlController;
   DateTime? _dueDate;
-  PlatformFile? _selectedAttachment;
-  bool _removeAttachment = false;
 
   @override
   void initState() {
@@ -789,35 +634,6 @@ class _TaskFormDialogState extends State<_TaskFormDialog> {
     _orderController.dispose();
     _referenceUrlController.dispose();
     super.dispose();
-  }
-
-  Future<void> _pickAttachment() async {
-    try {
-      final file = await FilePicker.pickFile(type: FileType.any);
-      if (!mounted || file == null) return;
-
-      setState(() {
-        _selectedAttachment = file;
-        _removeAttachment = false;
-      });
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Không thể chọn tệp: $error')));
-      }
-    }
-  }
-
-  void _clearOrRestoreAttachment() {
-    setState(() {
-      if (_selectedAttachment != null) {
-        _selectedAttachment = null;
-        _removeAttachment = false;
-      } else {
-        _removeAttachment = !_removeAttachment;
-      }
-    });
   }
 
   Future<void> _selectDueDate() async {
@@ -900,42 +716,6 @@ class _TaskFormDialogState extends State<_TaskFormDialog> {
                   },
                 ),
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _pickAttachment,
-                        icon: const Icon(Icons.attach_file_rounded),
-                        label: Text(
-                          _selectedAttachment?.name ??
-                              (_removeAttachment
-                                  ? 'Tệp hiện tại sẽ bị xóa'
-                                  : widget.task?.attachmentName ??
-                                        'Chọn tệp đính kèm'),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                    if (_selectedAttachment != null ||
-                        (widget.task?.attachmentUrl != null))
-                      IconButton(
-                        tooltip: _selectedAttachment != null
-                            ? 'Bỏ tệp đã chọn'
-                            : _removeAttachment
-                            ? 'Giữ lại tệp'
-                            : 'Xóa tệp hiện tại',
-                        onPressed: _clearOrRestoreAttachment,
-                        icon: Icon(
-                          _selectedAttachment != null
-                              ? Icons.close_rounded
-                              : _removeAttachment
-                              ? Icons.undo_rounded
-                              : Icons.delete_outline_rounded,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
                 TextFormField(
                   controller: _orderController,
                   keyboardType: TextInputType.number,
@@ -998,8 +778,6 @@ class _TaskFormDialogState extends State<_TaskFormDialog> {
                     : _referenceUrlController.text.trim(),
                 dueDate: _dueDate,
                 orderIndex: int.parse(_orderController.text),
-                attachment: _selectedAttachment,
-                removeAttachment: _removeAttachment,
               ),
             );
           },
