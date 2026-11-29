@@ -5,6 +5,7 @@ import '../core/theme/app_theme.dart';
 import 'personal_topics_screen.dart';
 import 'module_placeholder_screen.dart';
 import 'planning_tab_screen.dart';
+import 'project_approval_screen.dart';
 import 'project_repository_screen.dart';
 import 'change_password_screen.dart';
 import 'manage_accounts_screen.dart';
@@ -113,7 +114,7 @@ class _HomeScreenState extends State<HomeScreen> {
         targetIndex: 1,
       ),
       AppNavItem(
-        label: 'Duyệt đề tài',
+        label: 'Duyệt đề xuất',
         icon: Icons.fact_check_outlined,
         activeIcon: Icons.fact_check_rounded,
         targetIndex: 6,
@@ -566,7 +567,7 @@ class _HomeScreenState extends State<HomeScreen> {
               2 => 'Gợi ý và đối chiếu đề tài',
               3 => 'Quản lý đề tài cá nhân',
               4 => 'Lập kế hoạch và theo dõi tiến độ',
-              6 => 'Xét duyệt đề tài sinh viên',
+              6 => 'Xét duyệt đề xuất bổ sung đồ án',
               7 => 'Tạo và cấp lại mật khẩu tài khoản',
               _ => 'Thông tin tài khoản cá nhân',
             },
@@ -807,10 +808,9 @@ class _HomeScreenState extends State<HomeScreen> {
         if (role != 'admin' && role != 'lecturer') {
           return _buildOverviewTab();
         }
-        return ProjectRepositoryScreen(
-          key: ValueKey('repo_pending_$role'),
+        return ProjectApprovalScreen(
+          key: ValueKey('approval_$role'),
           userRole: role,
-          initialTabIndex: 1,
         );
       case 7:
         return role == 'admin'

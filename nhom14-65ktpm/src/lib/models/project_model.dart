@@ -8,18 +8,20 @@ class ProjectModel {
   final String? description;
   final String? approach;
   final List<String> technologies;
-  final String status; // 'pending', 'published', 'rejected'
+  final String status; // 'pending', 'published', 'rejected', 'pending_lecturer', 'pending_admin', 'approved', 'rejected_lecturer', 'rejected_admin'
   final String? submittedBy;
   final DateTime? reviewedAt;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
-  // Các trường lịch sử (chỉ admin/lecturer có, có thể null)
+  // Các trường lịch sử và quy trình xét duyệt 2 cấp
   final String? studentCode;
   final String? studentName;
   final String? className;
+  final String? supervisorId;
   final String? supervisorName;
   final String? departmentName;
+  final String? rejectionReason;
   final String? reviewedBy;
 
   const ProjectModel({
@@ -38,8 +40,10 @@ class ProjectModel {
     this.studentCode,
     this.studentName,
     this.className,
+    this.supervisorId,
     this.supervisorName,
     this.departmentName,
+    this.rejectionReason,
     this.reviewedBy,
   });
 
@@ -60,8 +64,10 @@ class ProjectModel {
       studentCode: json['student_code']?.toString(),
       studentName: json['student_name']?.toString(),
       className: json['class_name']?.toString(),
+      supervisorId: json['supervisor_id']?.toString(),
       supervisorName: json['supervisor_name']?.toString(),
       departmentName: json['department_name']?.toString(),
+      rejectionReason: json['rejection_reason']?.toString(),
       reviewedBy: json['reviewed_by']?.toString(),
     );
   }
@@ -82,8 +88,10 @@ class ProjectModel {
     String? studentCode,
     String? studentName,
     String? className,
+    String? supervisorId,
     String? supervisorName,
     String? departmentName,
+    String? rejectionReason,
     String? reviewedBy,
   }) {
     return ProjectModel(
@@ -102,8 +110,10 @@ class ProjectModel {
       studentCode: studentCode ?? this.studentCode,
       studentName: studentName ?? this.studentName,
       className: className ?? this.className,
+      supervisorId: supervisorId ?? this.supervisorId,
       supervisorName: supervisorName ?? this.supervisorName,
       departmentName: departmentName ?? this.departmentName,
+      rejectionReason: rejectionReason ?? this.rejectionReason,
       reviewedBy: reviewedBy ?? this.reviewedBy,
     );
   }
@@ -112,11 +122,30 @@ class ProjectModel {
   bool get isPublished => status == 'published';
   bool get isRejected => status == 'rejected';
 
+  // Các getter tiện ích cho 5 trạng thái xét duyệt hai cấp
+  bool get isPendingLecturer => status == 'pending_lecturer';
+  bool get isPendingAdmin => status == 'pending_admin';
+  bool get isApproved => status == 'approved';
+  bool get isRejectedLecturer => status == 'rejected_lecturer';
+  bool get isRejectedAdmin => status == 'rejected_admin';
+  bool get isRejectedProposal => isRejectedLecturer || isRejectedAdmin;
+  bool get isAnyRejected => isRejected || isRejectedLecturer || isRejectedAdmin;
+
   // Hàm tiện ích chuyển mã status tiếng Anh sang nhãn tiếng Việt hiển thị trên UI
   String get statusLabel {
     switch (status) {
       case 'published':
         return 'Đã công bố';
+      case 'approved':
+        return 'Đã duyệt';
+      case 'pending_lecturer':
+        return 'Chờ GV duyệt';
+      case 'pending_admin':
+        return 'Chờ Admin duyệt';
+      case 'rejected_lecturer':
+        return 'GV từ chối';
+      case 'rejected_admin':
+        return 'Admin từ chối';
       case 'rejected':
         return 'Từ chối';
       case 'pending':

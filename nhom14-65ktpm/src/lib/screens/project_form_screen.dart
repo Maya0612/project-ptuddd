@@ -6,7 +6,7 @@ import '../models/project_model.dart';
 import '../services/project_repository_service.dart';
 
 /// Màn hình biểu mẫu dùng chung cho:
-/// - Student đề xuất đồ án mới
+/// - Student đề xuất đồ án mới hoặc chỉnh sửa & gửi lại đề xuất bị từ chối
 /// - Admin/Lecturer thêm đồ án mới
 /// - Admin/Lecturer chỉnh sửa đồ án (`initialProject != null`)
 class ProjectFormScreen extends StatefulWidget {
@@ -53,6 +53,12 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
   String? _selectedDepartment;
   bool _isLoadingOptions = false;
 
+  // Danh sách giảng viên dành cho Sinh viên chọn GVHD mong muốn
+  List<LecturerOption> _lecturers = const [];
+  String? _selectedLecturerId;
+  bool _isLoadingLecturers = false;
+  String? _lecturerLoadError;
+
   String? _selectedFieldId;
   String _selectedStatus = 'published';
   bool _isSaving = false;
@@ -98,6 +104,7 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
 
     _selectedSupervisor = _nullIfEmpty(initial?.supervisorName ?? '');
     _selectedDepartment = _nullIfEmpty(initial?.departmentName ?? '');
+    _selectedLecturerId = _nullIfEmpty(initial?.supervisorId ?? '');
 
     final initialFieldId = initial?.fieldId;
     if (initialFieldId != null &&
@@ -111,6 +118,60 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
 
     if (_isManager) {
       _loadManagerOptions();
+    } else {
+      _loadLecturerOptions();
+    }
+  }
+
+  Future<void> _loadLecturerOptions() async {
+    setState(() {
+      _isLoadingLecturers = true;
+      _lecturerLoadError = null;
+    });
+    try {
+      final lecturers = await _service.getLecturers();
+      if (!mounted) return;
+
+      final merged = List<LecturerOption>.from(lecturers);
+      final initialSupId = _selectedLecturerId;
+      if (initialSupId != null &&
+          !merged.any((item) => item.id == initialSupId)) {
+        final fallbackName = widget.initialProject?.supervisorName?.trim();
+        merged.insert(
+          0,
+          LecturerOption(
+            id: initialSupId,
+            fullName: (fallbackName != null && fallbackName.isNotEmpty)
+                ? fallbackName
+                : 'Giảng viên đã chọn',
+          ),
+        );
+      }
+
+      setState(() {
+        _lecturers = merged;
+        _isLoadingLecturers = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      final fallbackList = <LecturerOption>[];
+      final initialSupId = _selectedLecturerId;
+      if (initialSupId != null) {
+        final fallbackName = widget.initialProject?.supervisorName?.trim();
+        fallbackList.add(
+          LecturerOption(
+            id: initialSupId,
+            fullName: (fallbackName != null && fallbackName.isNotEmpty)
+                ? fallbackName
+                : 'Giảng viên đã chọn',
+          ),
+        );
+      }
+      setState(() {
+        _lecturers = fallbackList;
+        _isLoadingLecturers = false;
+        _lecturerLoadError = 'Không thể tải danh sách giảng viên: $e';
+      });
     }
   }
 
@@ -307,8 +368,11 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
           ),
         );
       } else {
-        await _service.submitProjectProposal(
+        final supervisorId = _selectedLecturerId?.trim() ?? '';
+        await _service.submitOrResubmitProposal(
+          projectId: widget.initialProject?.id,
           title: _titleController.text.trim(),
+          supervisorId: supervisorId,
           fieldId: _selectedFieldId,
           year: parsedYear,
           description: _nullIfEmpty(_descriptionController.text),
@@ -318,8 +382,12 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
 
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Đã gửi đề xuất, đang chờ duyệt'),
+          SnackBar(
+            content: Text(
+              _isEditing
+                  ? 'Đã gửi lại đề xuất tới giảng viên hướng dẫn.'
+                  : 'Đã gửi đề xuất tới giảng viên hướng dẫn, đang chờ duyệt.',
+            ),
             backgroundColor: AppColors.success,
           ),
         );
@@ -339,7 +407,11 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
   Widget build(BuildContext context) {
     final screenTitle = _isManager
         ? (_isEditing ? 'Chỉnh sửa đồ án' : 'Thêm đồ án mới')
-        : 'Đề xuất đồ án mới';
+        : (_isEditing
+            ? 'Chỉnh sửa & Gửi lại đề xuất'
+            : 'Đề xuất đồ án mới');
+    final initialRejectionReason =
+        widget.initialProject?.rejectionReason?.trim();
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -357,6 +429,43 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (!_isManager &&
+                          _isEditing &&
+                          initialRejectionReason != null &&
+                          initialRejectionReason.isNotEmpty) ...[
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppColors.danger.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: AppColors.danger.withValues(alpha: 0.3),
+                            ),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(
+                                Icons.info_outline_rounded,
+                                color: AppColors.danger,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Lý do từ chối trước đó: $initialRejectionReason',
+                                  style: const TextStyle(
+                                    color: AppColors.danger,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
                       if (_errorText != null) ...[
                         Container(
                           padding: const EdgeInsets.all(12),
@@ -470,6 +579,85 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
                           alignLabelWithHint: true,
                         ),
                       ),
+                      if (!_isManager) ...[
+                        const SizedBox(height: 14),
+                        DropdownButtonFormField<String>(
+                          key: ValueKey(
+                            'lecturer_${_selectedLecturerId}_${_lecturers.length}',
+                          ),
+                          initialValue: _lecturers.any(
+                                (l) => l.id == _selectedLecturerId,
+                              )
+                              ? _selectedLecturerId
+                              : null,
+                          isExpanded: true,
+                          hint: Text(
+                            _isLoadingLecturers
+                                ? 'Đang tải danh sách giảng viên...'
+                                : 'Chọn giảng viên hướng dẫn',
+                          ),
+                          icon: _isLoadingLecturers
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppColors.primary,
+                                  ),
+                                )
+                              : null,
+                          decoration: const InputDecoration(
+                            labelText: 'Chọn giảng viên hướng dẫn mong muốn *',
+                          ),
+                          items: _lecturers
+                              .map(
+                                (lecturer) => DropdownMenuItem<String>(
+                                  value: lecturer.id,
+                                  child: Text(
+                                    lecturer.fullName.isNotEmpty
+                                        ? lecturer.fullName
+                                        : lecturer.id,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: _isSaving
+                              ? null
+                              : (value) => setState(
+                                  () => _selectedLecturerId = value,
+                                ),
+                          validator: (value) {
+                            if (value == null || value.trim().isEmpty) {
+                              return 'Vui lòng chọn giảng viên hướng dẫn mong muốn';
+                            }
+                            return null;
+                          },
+                        ),
+                        if (_lecturerLoadError != null) ...[
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  _lecturerLoadError!,
+                                  style: const TextStyle(
+                                    color: AppColors.danger,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                              ),
+                              TextButton.icon(
+                                onPressed: _isLoadingLecturers
+                                    ? null
+                                    : _loadLecturerOptions,
+                                icon: const Icon(Icons.refresh_rounded, size: 16),
+                                label: const Text('Tải lại'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
                       if (_isManager) ...[
                         const Divider(height: 32, color: AppColors.border),
                         const Text(
@@ -579,7 +767,9 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
                             label: Text(
                               _isManager
                                   ? (_isEditing ? 'Lưu thay đổi' : 'Lưu')
-                                  : 'Gửi đề xuất',
+                                  : (_isEditing
+                                      ? 'Gửi lại đề xuất'
+                                      : 'Gửi đề xuất'),
                             ),
                           ),
                         ],
