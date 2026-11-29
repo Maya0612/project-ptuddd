@@ -44,10 +44,14 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
   Set<String> _favoriteIds = {};
   final Set<String> _togglingFavoriteIds = {};
 
+  static const int _pageSize = 10;
+
   String _searchQuery = '';
   String? _selectedFieldId;
   int? _selectedYear;
   String? _selectedTechnology;
+  int _currentPage = 1;
+  int _lastTabIndex = 0;
 
   static const List<ProjectModel> _sampleProjects = [
     ProjectModel(
@@ -102,6 +106,7 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
       vsync: this,
       initialIndex: widget.initialTabIndex.clamp(0, 2),
     );
+    _lastTabIndex = _tabController.index;
     _tabController.addListener(_onTabChanged);
     _initScreen();
   }
@@ -110,6 +115,7 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
   void didUpdateWidget(covariant ProjectRepositoryScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.userRole != widget.userRole) {
+      _currentPage = 1;
       _initScreen();
     }
   }
@@ -123,7 +129,13 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
   }
 
   void _onTabChanged() {
-    if (!_tabController.indexIsChanging && mounted) {
+    if (!mounted) return;
+    if (_tabController.index != _lastTabIndex) {
+      _lastTabIndex = _tabController.index;
+      setState(() {
+        _currentPage = 1;
+      });
+    } else if (!_tabController.indexIsChanging) {
       setState(() {});
     }
   }
@@ -280,7 +292,36 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
       _selectedFieldId = null;
       _selectedYear = null;
       _selectedTechnology = null;
+      _currentPage = 1;
     });
+  }
+
+  ({int currentPage, int totalPages, List<ProjectModel> items})
+      _paginateProjects(List<ProjectModel> filteredList, int tabIndex) {
+    final totalPages =
+        (filteredList.length / _pageSize).ceil().clamp(1, 999999);
+    final currentPage = _currentPage.clamp(1, totalPages);
+
+    if (tabIndex == _tabController.index && _currentPage > totalPages) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            tabIndex == _tabController.index &&
+            _currentPage > totalPages) {
+          setState(() => _currentPage = totalPages);
+        }
+      });
+    }
+
+    final pagedItems = filteredList
+        .skip((currentPage - 1) * _pageSize)
+        .take(_pageSize)
+        .toList();
+
+    return (
+      currentPage: currentPage,
+      totalPages: totalPages,
+      items: pagedItems,
+    );
   }
 
   List<ProjectModel> _filterProjects(List<ProjectModel> source) {
@@ -667,7 +708,10 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
         children: [
           TextField(
             controller: _searchController,
-            onChanged: (value) => setState(() => _searchQuery = value),
+            onChanged: (value) => setState(() {
+              _searchQuery = value;
+              _currentPage = 1;
+            }),
             decoration: InputDecoration(
               hintText: 'Tìm theo tên đề tài, mô tả hoặc công nghệ...',
               prefixIcon: const Icon(Icons.search_rounded, size: 20),
@@ -677,7 +721,10 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
                       icon: const Icon(Icons.close_rounded, size: 18),
                       onPressed: () {
                         _searchController.clear();
-                        setState(() => _searchQuery = '');
+                        setState(() {
+                          _searchQuery = '';
+                          _currentPage = 1;
+                        });
                       },
                     )
                   : null,
@@ -723,7 +770,10 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
                       ),
                     ),
                   ],
-                  onChanged: (value) => setState(() => _selectedFieldId = value),
+                  onChanged: (value) => setState(() {
+                    _selectedFieldId = value;
+                    _currentPage = 1;
+                  }),
                 ),
               ),
               SizedBox(
@@ -752,7 +802,10 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
                       ),
                     ),
                   ],
-                  onChanged: (value) => setState(() => _selectedYear = value),
+                  onChanged: (value) => setState(() {
+                    _selectedYear = value;
+                    _currentPage = 1;
+                  }),
                 ),
               ),
               SizedBox(
@@ -781,8 +834,10 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
                       ),
                     ),
                   ],
-                  onChanged: (value) =>
-                      setState(() => _selectedTechnology = value),
+                  onChanged: (value) => setState(() {
+                    _selectedTechnology = value;
+                    _currentPage = 1;
+                  }),
                 ),
               ),
               if (_hasActiveFilters)
@@ -853,11 +908,13 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
           _buildAllProjectsTableTab(
             projects: allProjects,
             isUsingSample: isUsingSample,
+            tabIndex: 0,
           ),
           _buildProjectList(
             projects: pendingProjects,
             showStatusBadge: true,
             emptyMessage: 'Không có đề xuất đồ án nào đang chờ duyệt.',
+            tabIndex: 1,
           ),
           _buildFieldManagementTab(),
         ],
@@ -891,6 +948,7 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
         _buildAllProjectsTableTab(
           projects: publishedProjects,
           isUsingSample: isUsingSample,
+          tabIndex: 0,
           isStudentCompact: true,
           sampleNoticeMessage:
               'Đang hiển thị dữ liệu mẫu do kho chưa có đồ án đã duyệt',
@@ -900,11 +958,13 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
           projects: favoriteProjects,
           showStatusBadge: false,
           emptyMessage: 'Bạn chưa lưu đồ án yêu thích nào.',
+          tabIndex: 1,
         ),
         _buildProjectList(
           projects: myProposals,
           showStatusBadge: true,
           emptyMessage: 'Bạn chưa gửi đề xuất đồ án nào.',
+          tabIndex: 2,
         ),
       ],
     );
@@ -913,11 +973,15 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
   Widget _buildAllProjectsTableTab({
     required List<ProjectModel> projects,
     required bool isUsingSample,
+    required int tabIndex,
     bool isStudentCompact = false,
     String sampleNoticeMessage =
         'Đang hiển thị dữ liệu mẫu do kho chưa có đồ án',
     String emptyMessage = 'Chưa có đồ án nào phù hợp trong kho.',
   }) {
+    final page = _paginateProjects(projects, tabIndex);
+    final pagedProjects = page.items;
+
     return RefreshIndicator(
       color: AppColors.primary,
       onRefresh: _loadData,
@@ -1022,10 +1086,11 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
                                   _buildTableHeaderCell('Bộ môn'),
                                 ],
                         ),
-                        for (var i = 0; i < projects.length; i++)
+                        for (var i = 0; i < pagedProjects.length; i++)
                           _buildProjectTableRow(
                             index: i,
-                            project: projects[i],
+                            currentPage: page.currentPage,
+                            project: pagedProjects[i],
                             isSample: isUsingSample,
                             isStudentCompact: isStudentCompact,
                           ),
@@ -1041,6 +1106,14 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
                   );
                 },
               ),
+              if (projects.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                _buildPaginationBar(
+                  currentPage: page.currentPage,
+                  totalPages: page.totalPages,
+                  totalItems: projects.length,
+                ),
+              ],
           ],
         ),
       ),
@@ -1104,10 +1177,13 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
 
   TableRow _buildProjectTableRow({
     required int index,
+    required int currentPage,
     required ProjectModel project,
     required bool isSample,
     bool isStudentCompact = false,
   }) {
+    final rowNumber = (currentPage - 1) * _pageSize + index + 1;
+
     void handleTap() {
       if (isSample) {
         _showSampleDataSnackBar();
@@ -1121,7 +1197,7 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
       return TableRow(
         children: [
           _buildTableDataCell(
-            text: '${index + 1}',
+            text: '$rowNumber',
             textAlign: TextAlign.center,
             onTap: handleTap,
           ),
@@ -1162,7 +1238,7 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
     return TableRow(
       children: [
         _buildTableDataCell(
-          text: '${index + 1}',
+          text: '$rowNumber',
           textAlign: TextAlign.center,
           onTap: handleTap,
         ),
@@ -1238,6 +1314,7 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
     required List<ProjectModel> projects,
     required bool showStatusBadge,
     required String emptyMessage,
+    required int tabIndex,
   }) {
     if (projects.isEmpty) {
       return RefreshIndicator(
@@ -1276,19 +1353,123 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
       );
     }
 
+    final page = _paginateProjects(projects, tabIndex);
+    final pagedProjects = page.items;
+
     return RefreshIndicator(
       color: AppColors.primary,
       onRefresh: _loadData,
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-        itemCount: projects.length,
+        itemCount: pagedProjects.length + 1,
         itemBuilder: (context, index) {
-          final project = projects[index];
+          if (index == pagedProjects.length) {
+            return Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: _buildPaginationBar(
+                currentPage: page.currentPage,
+                totalPages: page.totalPages,
+                totalItems: projects.length,
+              ),
+            );
+          }
+          final project = pagedProjects[index];
           return _buildProjectCard(
             project: project,
             showStatusBadge: showStatusBadge,
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildPaginationBar({
+    required int currentPage,
+    required int totalPages,
+    required int totalItems,
+  }) {
+    if (totalItems <= 0) {
+      return const SizedBox.shrink();
+    }
+
+    return Center(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            _buildPageNavButton(
+              label: 'Trang trước',
+              icon: Icons.chevron_left_rounded,
+              iconLeading: true,
+              enabled: currentPage > 1,
+              onPressed: () => setState(() => _currentPage = currentPage - 1),
+            ),
+            Text(
+              'Trang $currentPage / $totalPages (Tổng $totalItems đồ án)',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.deep,
+              ),
+            ),
+            _buildPageNavButton(
+              label: 'Trang sau',
+              icon: Icons.chevron_right_rounded,
+              iconLeading: false,
+              enabled: currentPage < totalPages,
+              onPressed: () => setState(() => _currentPage = currentPage + 1),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPageNavButton({
+    required String label,
+    required IconData icon,
+    required bool iconLeading,
+    required bool enabled,
+    required VoidCallback onPressed,
+  }) {
+    final textWidget = Text(
+      label,
+      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+    );
+    final iconWidget = Icon(icon, size: 18);
+
+    return OutlinedButton(
+      onPressed: enabled ? onPressed : null,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppColors.primary,
+        disabledForegroundColor: AppColors.textSecondary.withValues(alpha: 0.45),
+        backgroundColor: AppColors.primaryLight.withValues(alpha: 0.5),
+        disabledBackgroundColor: AppColors.background,
+        side: BorderSide(
+          color: enabled ? AppColors.secondary : AppColors.border,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        minimumSize: const Size(0, 36),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: iconLeading
+            ? [iconWidget, const SizedBox(width: 2), textWidget]
+            : [textWidget, const SizedBox(width: 2), iconWidget],
       ),
     );
   }
