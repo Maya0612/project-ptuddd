@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/ai_suggestion_model.dart';
 import '../services/ai_suggestion_service.dart';
 import '../services/project_comparison_service.dart';
-import '../personal_topic_service.dart';
+import '../services/personal_topic_service.dart';
 
 class AiSuggestionScreen extends StatefulWidget {
   const AiSuggestionScreen({super.key});
@@ -20,9 +20,13 @@ class _AiSuggestionScreenState extends State<AiSuggestionScreen> {
   final _technologiesController = TextEditingController();
   final _descriptionController = TextEditingController();
 
-  final _aiService = AiSuggestionService();
-  final _comparisonService = ProjectComparisonService();
-  final _personalTopicService = PersonalTopicService();
+  late final AiSuggestionService _aiService = AiSuggestionService();
+
+  late final ProjectComparisonService _comparisonService =
+      ProjectComparisonService();
+
+  late final PersonalTopicService _personalTopicService =
+      PersonalTopicService();
 
   List<AiTopicSuggestion> _suggestions = [];
 
@@ -96,13 +100,17 @@ class _AiSuggestionScreenState extends State<AiSuggestionScreen> {
     });
 
     try {
+      final objectiveText = [
+        suggestion.description.trim(),
+        if (suggestion.objectives.trim().isNotEmpty)
+          'Mục tiêu: ${suggestion.objectives.trim()}',
+      ].where((text) => text.isNotEmpty).join('\n\n');
+
       await _personalTopicService.saveFromAiSuggestion(
         title: suggestion.title,
-        description: suggestion.description,
-        objectives: suggestion.objectives,
-        field: suggestion.field,
-        technologies: suggestion.technologies.join(', '),
-        implementationPlan: suggestion.methodology,
+        objective: objectiveText.isEmpty ? null : objectiveText,
+        approach: suggestion.methodology,
+        technologies: suggestion.technologies,
       );
 
       if (!mounted) return;

@@ -1,10 +1,10 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'personal_topic_model.dart';
+
+import '../models/personal_topic_model.dart';
 
 class PersonalTopicService {
   final SupabaseClient _supabase = Supabase.instance.client;
 
-  // Lấy ID của sinh viên đang đăng nhập
   String get _currentUserId {
     final user = _supabase.auth.currentUser;
     if (user == null) {
@@ -13,29 +13,43 @@ class PersonalTopicService {
     return user.id;
   }
 
-  // 1. Lấy danh sách toàn bộ đề tài cá nhân của sinh viên hiện tại
+  void _requireSignedInUser() {
+    if (_supabase.auth.currentUser == null) {
+      throw StateError('Người dùng chưa đăng nhập hệ thống.');
+    }
+  }
+
+  // 0. Lấy danh sách lĩnh vực từ bảng fields để hiển thị trong Dropdown
+  Future<List<FieldItem>> fetchFields() async {
+    final response = await _supabase.from('fields').select();
+    return response
+        .map((json) => FieldItem.fromJson(Map<String, dynamic>.from(json)))
+        .toList();
+  }
+
+  // 1. Lấy danh sách toàn bộ đề tài cá nhân (kèm tên lĩnh vực nếu có)
   Future<List<PersonalTopic>> fetchPersonalTopics() async {
     final response = await _supabase
         .from('personal_topics')
-        .select()
+        .select('*, fields(name)')
         .eq('user_id', _currentUserId)
         .order('created_at', ascending: false);
 
-    return (response as List)
-        .map((json) => PersonalTopic.fromJson(json))
+    return response
+        .map((json) => PersonalTopic.fromJson(Map<String, dynamic>.from(json)))
         .toList();
   }
 
   // 2. Thêm đề tài mới từ ý tưởng cá nhân (Tự nhập)
   Future<PersonalTopic> createTopic(PersonalTopic topic) async {
-    final data = topic.toJson();
-    data['user_id'] = _currentUserId;
+    _requireSignedInUser();
+    final data = topic.toInsertJson();
     data['source'] = 'manual';
 
     final response = await _supabase
         .from('personal_topics')
         .insert(data)
-        .select()
+        .select('*, fields(name)')
         .single();
 
     return PersonalTopic.fromJson(response);
@@ -44,28 +58,26 @@ class PersonalTopicService {
   // 3. Lưu gợi ý từ AI (phối hợp với TV3) thành đề tài cá nhân
   Future<PersonalTopic> saveFromAiSuggestion({
     required String title,
-    String? description,
-    String? objectives,
-    String? field,
-    String? technologies,
-    String? implementationPlan,
+    String? objective,
+    String? approach,
+    String? fieldId,
+    List<String> technologies = const [],
   }) async {
-    final data = {
-      'user_id': _currentUserId,
+    _requireSignedInUser();
+    final data = <String, dynamic>{
+      'field_id': fieldId,
       'title': title,
-      'description': description,
-      'objectives': objectives,
-      'field': field,
+      'objective': objective,
+      'approach': approach,
       'technologies': technologies,
-      'implementation_plan': implementationPlan,
-      'status': 'Ý tưởng',
-      'source': 'ai_suggestion',
+      'status': 'exploring',
+      'source': 'ai',
     };
 
     final response = await _supabase
         .from('personal_topics')
         .insert(data)
-        .select()
+        .select('*, fields(name)')
         .single();
 
     return PersonalTopic.fromJson(response);
@@ -76,7 +88,7 @@ class PersonalTopicService {
     if (topic.id == null) return;
     await _supabase
         .from('personal_topics')
-        .update(topic.toJson())
+        .update(topic.toUpdateJson())
         .eq('id', topic.id!)
         .eq('user_id', _currentUserId);
   }
