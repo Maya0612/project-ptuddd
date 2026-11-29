@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../core/supabase_config.dart';
 import '../core/theme/app_theme.dart';
 import '../models/field_model.dart';
 import '../models/project_model.dart';
 import '../services/project_repository_service.dart';
+import '../widgets/project_approval_widgets.dart';
+import 'planning_tab_screen.dart';
 import 'project_form_screen.dart';
 
 /// Màn hình chi tiết đồ án tốt nghiệp.
@@ -40,7 +43,14 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   String get _normalizedRole => widget.userRole.trim().toLowerCase();
   bool get _isManager =>
       _normalizedRole == 'admin' || _normalizedRole == 'lecturer';
+  bool get _isAdmin => _normalizedRole == 'admin';
+  bool get _isLecturer => _normalizedRole == 'lecturer';
   bool get _isStudent => _normalizedRole == 'student';
+
+  String? get _currentUserId {
+    if (!SupabaseConfig.isInitialized) return null;
+    return supabase.auth.currentUser?.id;
+  }
 
   @override
   void initState() {
@@ -118,6 +128,68 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
       }
     } catch (_) {
       // Nếu không tải lại được ngay, giữ dữ liệu hiện có và vẫn trả _hasChanges về màn hình trước.
+    }
+  }
+
+  Future<void> _handleTwoLevelReview({
+    required bool approve,
+    required bool isLevel1,
+  }) async {
+    String? reason;
+    if (approve) {
+      final confirmed = await showApproveProposalDialog(
+        context,
+        title: _project.title,
+        isLevel1: isLevel1,
+      );
+      if (!confirmed || !mounted) return;
+    } else {
+      reason = await showRejectReasonDialog(context, title: _project.title);
+      if (reason == null || !mounted) return;
+    }
+
+    setState(() => _isReviewing = true);
+    try {
+      if (isLevel1) {
+        await _service.reviewProposalLevel1(
+          projectId: _project.id,
+          approve: approve,
+          reason: reason,
+        );
+      } else {
+        await _service.reviewProposalLevel2(
+          projectId: _project.id,
+          approve: approve,
+          reason: reason,
+        );
+      }
+      if (!mounted) return;
+      final nextStatus = isLevel1
+          ? (approve ? 'pending_admin' : 'rejected_lecturer')
+          : (approve ? 'approved' : 'rejected_admin');
+      setState(() {
+        _project = _project.copyWith(
+          status: nextStatus,
+          rejectionReason: approve ? null : reason,
+          reviewedAt: DateTime.now(),
+        );
+        _hasChanges = true;
+      });
+      _showSnackBar(
+        approve
+            ? (isLevel1
+                ? 'Đã duyệt Cấp 1 và chuyển lên Admin.'
+                : 'Đã duyệt đề xuất đồ án.')
+            : 'Đã từ chối đề xuất đồ án.',
+      );
+      await _reloadCurrentProject();
+    } catch (e) {
+      if (!mounted) return;
+      _showSnackBar('$e', isError: true);
+    } finally {
+      if (mounted) {
+        setState(() => _isReviewing = false);
+      }
     }
   }
 
@@ -305,6 +377,28 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                               .toList(),
                         ),
                 ),
+                if (_project.rejectionReason != null &&
+                    _project.rejectionReason!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  _buildSectionCard(
+                    title: 'Lý do từ chối',
+                    icon: Icons.report_problem_outlined,
+                    child: Text(
+                      _project.rejectionReason!,
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        height: 1.5,
+                        color: AppColors.danger,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+                if (_isStudent &&
+                    (_project.isRejectedProposal || _project.isApproved)) ...[
+                  const SizedBox(height: 16),
+                  _buildStudentProposalActionsCard(),
+                ],
                 if (_isManager) ...[
                   const SizedBox(height: 16),
                   _buildArchiveInfoCard(),
@@ -330,7 +424,10 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                _buildStatusBadge(_project.status),
+                ProposalStatusBadge(
+                  status: _project.status,
+                  compact: false,
+                ),
                 const Spacer(),
                 if (_project.createdAt != null)
                   Text(
@@ -496,7 +593,63 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     );
   }
 
+  Widget _buildStudentProposalActionsCard() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Thao tác đề xuất',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (_project.isRejectedProposal)
+              FilledButton.icon(
+                onPressed: _handleEditProject,
+                icon: const Icon(Icons.edit_note_rounded, size: 18),
+                label: const Text('Chỉnh sửa & Gửi lại'),
+              )
+            else if (_project.isApproved)
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.success,
+                ),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => Scaffold(
+                        backgroundColor: AppColors.background,
+                        appBar: AppBar(
+                          title: const Text('Lập kế hoạch & Theo dõi tiến độ'),
+                        ),
+                        body: const PlanningTabScreen(),
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.calendar_month_rounded, size: 18),
+                label: const Text('Lập kế hoạch & Theo dõi tiến độ'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildManagerActionsCard() {
+    final canReviewLevel1 =
+        _isLecturer &&
+        _project.isPendingLecturer &&
+        _currentUserId != null &&
+        _project.supervisorId == _currentUserId;
+    final canReviewLevel2 = _isAdmin && _project.isPendingAdmin;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -516,67 +669,69 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
               spacing: 12,
               runSpacing: 10,
               children: [
-                OutlinedButton.icon(
-                  onPressed: _isReviewing ? null : _handleEditProject,
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: const Text('Chỉnh sửa'),
-                ),
-                if (!_project.isPublished)
+                if (_isAdmin)
+                  OutlinedButton.icon(
+                    onPressed: _isReviewing ? null : _handleEditProject,
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    label: const Text('Chỉnh sửa'),
+                  ),
+                if (canReviewLevel1 || canReviewLevel2) ...[
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.success,
                     ),
                     onPressed: _isReviewing
                         ? null
-                        : () => _confirmAndReview('published'),
+                        : () => _handleTwoLevelReview(
+                              approve: true,
+                              isLevel1: canReviewLevel1,
+                            ),
                     icon: const Icon(Icons.check_circle_outline, size: 18),
-                    label: const Text('Duyệt công bố'),
+                    label: const Text('Đồng ý'),
                   ),
-                if (!_project.isRejected)
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.danger,
                     ),
                     onPressed: _isReviewing
                         ? null
-                        : () => _confirmAndReview('rejected'),
+                        : () => _handleTwoLevelReview(
+                              approve: false,
+                              isLevel1: canReviewLevel1,
+                            ),
                     icon: const Icon(Icons.cancel_outlined, size: 18),
                     label: const Text('Từ chối'),
                   ),
+                ] else if (_isAdmin &&
+                    (_project.isPending ||
+                        _project.isPublished ||
+                        _project.isRejected)) ...[
+                  if (!_project.isPublished)
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.success,
+                      ),
+                      onPressed: _isReviewing
+                          ? null
+                          : () => _confirmAndReview('published'),
+                      icon: const Icon(Icons.check_circle_outline, size: 18),
+                      label: const Text('Duyệt công bố'),
+                    ),
+                  if (!_project.isRejected)
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.danger,
+                      ),
+                      onPressed: _isReviewing
+                          ? null
+                          : () => _confirmAndReview('rejected'),
+                      icon: const Icon(Icons.cancel_outlined, size: 18),
+                      label: const Text('Từ chối'),
+                    ),
+                ],
               ],
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStatusBadge(String status) {
-    final (String label, Color color) = switch (status) {
-      'published' => (
-        _isStudent ? 'Được duyệt' : 'Đã công bố',
-        AppColors.success,
-      ),
-      'rejected' => (
-        _isStudent ? 'Bị từ chối' : 'Từ chối',
-        AppColors.danger,
-      ),
-      _ => ('Chờ duyệt', AppColors.warning),
-    };
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 12.5,
-          fontWeight: FontWeight.w700,
-          color: color,
         ),
       ),
     );

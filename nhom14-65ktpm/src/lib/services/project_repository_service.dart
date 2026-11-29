@@ -26,6 +26,24 @@ class ProjectRepositoryException implements Exception {
   }
 }
 
+/// Thông tin giảng viên hướng dẫn trả về từ RPC `get_lecturers`.
+class LecturerOption {
+  const LecturerOption({
+    required this.id,
+    required this.fullName,
+  });
+
+  final String id;
+  final String fullName;
+
+  factory LecturerOption.fromJson(Map<String, dynamic> json) {
+    return LecturerOption(
+      id: json['id']?.toString() ?? '',
+      fullName: json['full_name']?.toString().trim() ?? '',
+    );
+  }
+}
+
 /// Service thao tác với `fields`, `projects`, `favorites` tuân thủ RLS.
 class ProjectRepositoryService {
   ProjectRepositoryService({this._client});
@@ -34,9 +52,9 @@ class ProjectRepositoryService {
 
   static const String _studentSelectColumns =
       'id, student_code, student_name, class_name, title, '
-      'supervisor_name, department_name, field_id, year, '
-      'description, approach, technologies, status, '
-      'submitted_by, reviewed_at, created_at, updated_at';
+      'supervisor_id, supervisor_name, department_name, field_id, year, '
+      'description, approach, technologies, status, rejection_reason, '
+      'submitted_by, reviewed_by, reviewed_at, created_at, updated_at';
 
   static const Set<String> _validReviewStatuses = {
     'pending',
@@ -252,6 +270,122 @@ class ProjectRepositoryService {
       await _supabase.rpc(
         'review_project',
         params: {'p_project_id': projectId, 'p_status': status},
+      );
+    });
+  }
+
+  /// 7a. Lấy danh sách giảng viên hướng dẫn thông qua RPC `get_lecturers`.
+  Future<List<LecturerOption>> getLecturers() async {
+    return _execute('Tải danh sách giảng viên', () async {
+      final response = await _supabase.rpc('get_lecturers');
+      return (response as List)
+          .map(
+            (json) => LecturerOption.fromJson(
+              Map<String, dynamic>.from(json as Map),
+            ),
+          )
+          .where((lecturer) => lecturer.id.isNotEmpty)
+          .toList();
+    });
+  }
+
+  /// 7b. Sinh viên tạo mới hoặc chỉnh sửa & gửi lại đề xuất bị từ chối
+  /// thông qua RPC `submit_or_resubmit_proposal`.
+  Future<String> submitOrResubmitProposal({
+    String? projectId,
+    required String title,
+    required String supervisorId,
+    String? fieldId,
+    int? year,
+    String? description,
+    String? approach,
+    List<String> technologies = const [],
+  }) async {
+    final trimmedTitle = title.trim();
+    if (trimmedTitle.isEmpty) {
+      throw const ProjectRepositoryException(
+        operation: 'Gửi đề xuất đồ án',
+        message: 'Tên đề tài không được để trống.',
+      );
+    }
+    final trimmedSupervisorId = supervisorId.trim();
+    if (trimmedSupervisorId.isEmpty) {
+      throw const ProjectRepositoryException(
+        operation: 'Gửi đề xuất đồ án',
+        message: 'Vui lòng chọn giảng viên hướng dẫn.',
+      );
+    }
+
+    final payload = <String, dynamic>{
+      'title': trimmedTitle,
+      'supervisor_id': trimmedSupervisorId,
+      'field_id': fieldId,
+      'year': year,
+      'description': description,
+      'approach': approach,
+      'technologies': technologies,
+    };
+
+    return _execute('Gửi đề xuất đồ án', () async {
+      final response = await _supabase.rpc(
+        'submit_or_resubmit_proposal',
+        params: {
+          'p_data': payload,
+          'p_project_id': projectId,
+        },
+      );
+      return response.toString();
+    });
+  }
+
+  /// 7c. Giảng viên xét duyệt đề xuất Cấp 1 thông qua RPC `review_proposal_level1`.
+  Future<void> reviewProposalLevel1({
+    required String projectId,
+    required bool approve,
+    String? reason,
+  }) async {
+    final trimmedReason = reason?.trim() ?? '';
+    if (!approve && trimmedReason.isEmpty) {
+      throw const ProjectRepositoryException(
+        operation: 'Xét duyệt đề xuất (Cấp 1)',
+        message: 'Vui lòng nhập lý do từ chối.',
+      );
+    }
+
+    return _execute('Xét duyệt đề xuất (Cấp 1)', () async {
+      await _supabase.rpc(
+        'review_proposal_level1',
+        params: {
+          'p_project_id': projectId,
+          'p_approve': approve,
+          'p_reason': approve ? null : trimmedReason,
+        },
+      );
+    });
+  }
+
+  /// 7d. Admin xét duyệt đề xuất Cấp 2 thông qua RPC `review_proposal_level2`.
+  Future<void> reviewProposalLevel2({
+    required String projectId,
+    required bool approve,
+    String? reason,
+  }) async {
+    final trimmedReason = reason?.trim() ?? '';
+    if (!approve && trimmedReason.isEmpty) {
+      throw const ProjectRepositoryException(
+        operation: 'Xét duyệt đề xuất (Cấp 2)',
+        message: 'Vui lòng nhập lý do từ chối.',
+      );
+    }
+
+    return _execute('Xét duyệt đề xuất (Cấp 2)', () async {
+      await _supabase.rpc(
+        'review_proposal_level2',
+        params: {
+          'p_project_id': projectId,
+          'p_approve': approve,
+          'p_reason': approve ? null : trimmedReason,
+        },
       );
     });
   }

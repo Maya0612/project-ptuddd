@@ -7,6 +7,7 @@ import '../core/supabase_config.dart';
 import '../core/theme/app_theme.dart';
 import 'module_placeholder_screen.dart';
 import 'planning_tab_screen.dart';
+import 'project_approval_screen.dart';
 import 'project_repository_screen.dart';
 
 /// Mục điều hướng trong khung ứng dụng
@@ -791,10 +792,9 @@ class _HomeScreenState extends State<HomeScreen> {
         if (role != 'admin' && role != 'lecturer') {
           return _buildOverviewTab();
         }
-        return ProjectRepositoryScreen(
-          key: ValueKey('repo_pending_$role'),
+        return ProjectApprovalScreen(
+          key: ValueKey('approval_$role'),
           userRole: role,
-          initialTabIndex: 1,
         );
       case 5:
         return _buildProfileTab();
