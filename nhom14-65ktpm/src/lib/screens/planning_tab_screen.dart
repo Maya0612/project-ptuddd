@@ -2,20 +2,32 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/supabase_config.dart';
+import '../models/personal_topic_model.dart';
+import '../services/personal_topic_service.dart';
+import '../services/planning_service.dart';
 import 'plan_list_screen.dart';
 
 class PlanningTabScreen extends StatefulWidget {
-  const PlanningTabScreen({super.key, this.client});
+  const PlanningTabScreen({
+    super.key,
+    this.client,
+    this.topicService,
+    this.planningService,
+  });
 
   final SupabaseClient? client;
+  final PersonalTopicService? topicService;
+  final PlanningService? planningService;
 
   @override
   State<PlanningTabScreen> createState() => _PlanningTabScreenState();
 }
 
 class _PlanningTabScreenState extends State<PlanningTabScreen> {
-  late final SupabaseClient _client = widget.client ?? supabase;
-  List<Map<String, dynamic>> _topics = [];
+  late final PersonalTopicService _topicService =
+      widget.topicService ??
+      PersonalTopicService(client: widget.client ?? supabase);
+  List<PersonalTopic> _topics = [];
   String? _selectedTopicId;
   Object? _loadError;
   bool _isLoading = true;
@@ -33,24 +45,15 @@ class _PlanningTabScreenState extends State<PlanningTabScreen> {
     });
 
     try {
-      final user = _client.auth.currentUser;
-      if (user == null) {
-        throw StateError('Cần đăng nhập để xem kế hoạch.');
-      }
-
-      final rows = await _client
-          .from('personal_topics')
-          .select('id, title')
-          .eq('user_id', user.id);
+      final topics = (await _topicService.fetchApprovedPersonalTopics())
+          .where((topic) => topic.id != null)
+          .toList();
       if (!mounted) return;
 
-      final topics = List<Map<String, dynamic>>.from(rows);
       setState(() {
         _topics = topics;
-        if (!topics.any((topic) => topic['id'] == _selectedTopicId)) {
-          _selectedTopicId = topics.isEmpty
-              ? null
-              : topics.first['id'] as String;
+        if (!topics.any((topic) => topic.id == _selectedTopicId)) {
+          _selectedTopicId = topics.isEmpty ? null : topics.first.id;
         }
       });
     } catch (error) {
@@ -89,13 +92,32 @@ class _PlanningTabScreenState extends State<PlanningTabScreen> {
     }
 
     if (_topics.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text(
-            'Bạn cần tạo đề tài cá nhân trước khi lập kế hoạch.',
-            textAlign: TextAlign.center,
+      return Scaffold(
+        body: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.pending_actions_rounded, size: 44),
+                SizedBox(height: 12),
+                Text(
+                  'Bạn cần có đề tài đã được duyệt trước khi lập kế hoạch.',
+                  textAlign: TextAlign.center,
+                ),
+                SizedBox(height: 8),
+                Text(
+                  'Hãy chờ đề tài cá nhân được duyệt rồi thử lại.',
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
           ),
+        ),
+        floatingActionButton: FloatingActionButton.extended(
+          onPressed: null,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Tạo kế hoạch'),
         ),
       );
     }
@@ -114,8 +136,8 @@ class _PlanningTabScreenState extends State<PlanningTabScreen> {
               items: _topics
                   .map(
                     (topic) => DropdownMenuItem<String>(
-                      value: topic['id'] as String,
-                      child: Text(topic['title'] as String),
+                      value: topic.id!,
+                      child: Text(topic.title),
                     ),
                   )
                   .toList(),
@@ -126,7 +148,12 @@ class _PlanningTabScreenState extends State<PlanningTabScreen> {
               },
             ),
           ),
-        Expanded(child: PlanListScreen(personalTopicId: _selectedTopicId!)),
+        Expanded(
+          child: PlanListScreen(
+            personalTopicId: _selectedTopicId!,
+            service: widget.planningService,
+          ),
+        ),
       ],
     );
   }

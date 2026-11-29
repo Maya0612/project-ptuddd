@@ -1,16 +1,15 @@
-import 'personal_topics_screen.dart';
-
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/supabase_config.dart';
 import '../core/theme/app_theme.dart';
+import 'personal_topics_screen.dart';
 import 'module_placeholder_screen.dart';
 import 'planning_tab_screen.dart';
 import 'project_approval_screen.dart';
 import 'project_repository_screen.dart';
+import 'change_password_screen.dart';
+import 'manage_accounts_screen.dart';
 
-/// Mục điều hướng trong khung ứng dụng
 class AppNavItem {
   final String label;
   final IconData icon;
@@ -25,39 +24,24 @@ class AppNavItem {
   });
 }
 
-/// Màn hình chính (HomeScreen) - Trang chủ tổng quan & Khung điều hướng
-/// HỆ THỐNG HỖ TRỢ ĐỒ ÁN TỐT NGHIỆP CHO SINH VIÊN
 class HomeScreen extends StatefulWidget {
   final String title;
-
-  /// Dữ liệu profile ban đầu dùng cho testing/dependency injection
   final Map<String, dynamic>? initialProfile;
-
   const HomeScreen({
     super.key,
-    this.title = 'HỆ THỐNG HỖ TRỢ ĐỒ ÁN TỐT NGHIỆP CHO SINH VIÊN',
+    this.title = 'Hệ thống hỗ trợ đồ án tốt nghiệp',
     this.initialProfile,
   });
-
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
-  bool _isLoggingOut = false;
-
   Map<String, dynamic>? _userProfile;
-  bool _isProfileLoading = false;
   String? _profileError;
-  bool _isEditingProfile = false;
-  bool _isSavingProfile = false;
-
-  final _profileFormKey = GlobalKey<FormState>();
-  late final TextEditingController _fullNameController;
-  late final TextEditingController _studentCodeController;
-  late final TextEditingController _classNameController;
-
+  bool _isProfileLoading = false;
+  bool _isLoggingOut = false;
   static const List<AppNavItem> _allNavItems = [
     AppNavItem(
       label: 'Tổng quan',
@@ -97,28 +81,6 @@ class _HomeScreenState extends State<HomeScreen> {
     ),
   ];
 
-  @override
-  void initState() {
-    super.initState();
-    _fullNameController = TextEditingController();
-    _studentCodeController = TextEditingController();
-    _classNameController = TextEditingController();
-    if (widget.initialProfile != null) {
-      _userProfile = widget.initialProfile;
-      _populateProfileControllers();
-    } else {
-      _fetchUserProfile();
-    }
-  }
-
-  @override
-  void dispose() {
-    _fullNameController.dispose();
-    _studentCodeController.dispose();
-    _classNameController.dispose();
-    super.dispose();
-  }
-
   String? get _currentRole {
     final role = (_userProfile?['role'] as String?)?.trim().toLowerCase();
     if (role == 'student' || role == 'lecturer' || role == 'admin') {
@@ -138,11 +100,38 @@ class _HomeScreenState extends State<HomeScreen> {
     if (role == 'student') {
       return _allNavItems;
     }
-    return const [
-      AppNavItem(label: 'Tổng quan', icon: Icons.dashboard_outlined, activeIcon: Icons.dashboard_rounded, targetIndex: 0),
-      AppNavItem(label: 'Quản lý kho đồ án', icon: Icons.library_books_outlined, activeIcon: Icons.library_books_rounded, targetIndex: 1),
-      AppNavItem(label: 'Duyệt đề xuất', icon: Icons.fact_check_outlined, activeIcon: Icons.fact_check_rounded, targetIndex: 6),
-      AppNavItem(label: 'Hồ sơ', icon: Icons.person_outline_rounded, activeIcon: Icons.person_rounded, targetIndex: 5),
+    return [
+      AppNavItem(
+        label: 'Tổng quan',
+        icon: Icons.dashboard_outlined,
+        activeIcon: Icons.dashboard_rounded,
+        targetIndex: 0,
+      ),
+      AppNavItem(
+        label: role == 'admin' ? 'Quản lý kho đồ án' : 'Kho đồ án',
+        icon: Icons.library_books_outlined,
+        activeIcon: Icons.library_books_rounded,
+        targetIndex: 1,
+      ),
+      AppNavItem(
+        label: 'Duyệt đề xuất',
+        icon: Icons.fact_check_outlined,
+        activeIcon: Icons.fact_check_rounded,
+        targetIndex: 6,
+      ),
+      if (role == 'admin')
+        const AppNavItem(
+          label: 'Quản lý tài khoản',
+          icon: Icons.people_outline,
+          activeIcon: Icons.people,
+          targetIndex: 7,
+        ),
+      AppNavItem(
+        label: 'Hồ sơ',
+        icon: Icons.person_outline_rounded,
+        activeIcon: Icons.person_rounded,
+        targetIndex: 5,
+      ),
     ];
   }
 
@@ -153,329 +142,182 @@ class _HomeScreenState extends State<HomeScreen> {
     _ => 'Chưa xác định',
   };
 
-  void _populateProfileControllers() {
-    if (_userProfile == null) return;
-    _fullNameController.text = _userProfile?['full_name'] as String? ?? '';
-    _studentCodeController.text =
-        _userProfile?['student_code'] as String? ?? '';
-    _classNameController.text = _userProfile?['class_name'] as String? ?? '';
+  @override
+  void initState() {
+    super.initState();
+    _userProfile = widget.initialProfile;
+    if (_userProfile == null) _fetchUserProfile();
   }
 
   Future<void> _fetchUserProfile() async {
     if (!SupabaseConfig.isInitialized) return;
-
+    final id = supabase.auth.currentUser?.id;
+    if (id == null) return;
     setState(() {
       _isProfileLoading = true;
       _profileError = null;
     });
-
     try {
-      final user = supabase.auth.currentUser;
-      if (user != null) {
-        final currentUserId = user.id;
-        final data = await supabase
-            .from('profiles')
-            .select()
-            .eq('id', currentUserId)
-            .single();
-
-        if (mounted && supabase.auth.currentUser?.id == currentUserId) {
-          setState(() {
-            _userProfile = data;
-            _profileError = null;
-          });
-          _populateProfileControllers();
-        }
-      } else {
-        if (mounted) {
-          setState(() {
-            _profileError = 'Không tìm thấy thông tin tài khoản đăng nhập.';
-          });
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _profileError = 'Không thể tải thông tin hồ sơ: $e';
-        });
-      }
+      final p = await supabase.from('profiles').select().eq('id', id).single();
+      if (mounted && supabase.auth.currentUser?.id == id)
+        setState(() => _userProfile = p);
+    } catch (_) {
+      if (mounted) setState(() => _profileError = 'Không thể tải hồ sơ.');
     } finally {
-      if (mounted) {
-        setState(() {
-          _isProfileLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isProfileLoading = false);
     }
-  }
-
-  Future<void> _handleSaveProfile() async {
-    if (!_profileFormKey.currentState!.validate()) return;
-    if (!SupabaseConfig.isInitialized) return;
-
-    final user = supabase.auth.currentUser;
-    if (user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Không tìm thấy phiên đăng nhập. Vui lòng thử lại.'),
-          backgroundColor: AppColors.danger,
-        ),
-      );
-      return;
-    }
-
-    final currentUserId = user.id;
-    setState(() {
-      _isSavingProfile = true;
-    });
-
-    final updatedFullName = _fullNameController.text.trim();
-    final updatedStudentCode = _studentCodeController.text.trim();
-    final updatedClassName = _classNameController.text.trim();
-
-    try {
-      final updateData = {
-        'full_name': updatedFullName,
-        'student_code': updatedStudentCode.isEmpty ? null : updatedStudentCode,
-        'class_name': updatedClassName.isEmpty ? null : updatedClassName,
-      };
-
-      final updatedProfile = await supabase
-          .from('profiles')
-          .update(updateData)
-          .eq('id', currentUserId)
-          .select()
-          .single();
-
-      if (!mounted || supabase.auth.currentUser?.id != currentUserId) return;
-
-      setState(() {
-        _userProfile = updatedProfile;
-        _profileError = null;
-        _isEditingProfile = false;
-      });
-      _populateProfileControllers();
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Row(
-            children: [
-              Icon(Icons.check_circle_outline, color: Colors.white, size: 20),
-              SizedBox(width: 10),
-              Text('Cập nhật thông tin hồ sơ thành công!'),
-            ],
-          ),
-          backgroundColor: AppColors.primary,
-          duration: Duration(seconds: 2),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Icon(Icons.error_outline, color: Colors.white, size: 20),
-              const SizedBox(width: 10),
-              Expanded(child: Text('Lưu thông tin thất bại: $e')),
-            ],
-          ),
-          backgroundColor: AppColors.danger,
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isSavingProfile = false;
-        });
-      }
-    }
-  }
-
-  void _handleCancelEdit() {
-    _populateProfileControllers();
-    setState(() {
-      _isEditingProfile = false;
-    });
   }
 
   Future<void> _handleSignOut() async {
-    if (_isLoggingOut) return;
+    if (_isLoggingOut || !SupabaseConfig.isInitialized) return;
+    setState(() => _isLoggingOut = true);
+    try {
+      await supabase.auth.signOut();
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Không thể đăng xuất. Thử lại.')),
+        );
+    } finally {
+      if (mounted) setState(() => _isLoggingOut = false);
+    }
+  }
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Row(
+  void _onNavDestinationSelected(int i) {
+    if (_visibleNavItems.any((x) => x.targetIndex == i))
+      setState(() => _selectedIndex = i);
+  }
+
+  String get _name => _userProfile?['full_name']?.toString() ?? 'Người dùng';
+  String get _email => SupabaseConfig.isInitialized
+      ? supabase.auth.currentUser?.email ?? '—'
+      : '—';
+  @override
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= 840;
+    final valid = _visibleNavItems.any(
+      (item) => item.targetIndex == _selectedIndex,
+    );
+    final content = _isProfileLoading
+        ? const Center(child: CircularProgressIndicator())
+        : _profileError != null
+        ? Center(
+            child: TextButton(
+              onPressed: _fetchUserProfile,
+              child: Text('$_profileError Thử lại'),
+            ),
+          )
+        : valid
+        ? _buildCurrentView()
+        : _buildOverviewTab();
+    return Scaffold(
+      appBar: wide
+          ? null
+          : AppBar(
+              title: const Text(
+                'Hỗ trợ đồ án',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              actions: [
+                IconButton(
+                  tooltip: 'Hồ sơ',
+                  onPressed: () => _onNavDestinationSelected(5),
+                  icon: const Icon(Icons.person_outline),
+                ),
+                IconButton(
+                  tooltip: 'Đăng xuất',
+                  onPressed: _isLoggingOut ? null : _handleSignOut,
+                  icon: const Icon(Icons.logout_rounded),
+                ),
+              ],
+            ),
+      drawer: wide
+          ? null
+          : Drawer(child: SafeArea(child: _buildSidebar(true, drawer: true))),
+      body: SafeArea(
+        top: wide,
+        child: Row(
           children: [
-            Icon(Icons.logout_rounded, color: AppColors.danger, size: 20),
-            SizedBox(width: 8),
-            Text(
-              'Xác nhận đăng xuất',
-              style: TextStyle(
-                color: AppColors.textPrimary,
-                fontWeight: FontWeight.w700,
+            if (wide) _buildSidebar(MediaQuery.sizeOf(context).width >= 1150),
+            Expanded(
+              child: Column(
+                children: [
+                  if (wide) _buildTopHeader(),
+                  Expanded(
+                    child: ColoredBox(
+                      color: AppColors.background,
+                      child: content,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
         ),
-        content: const Text(
-          'Bạn có chắc chắn muốn đăng xuất khỏi tài khoản hiện tại không?',
-          style: TextStyle(color: AppColors.textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.danger,
-              foregroundColor: AppColors.textLight,
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Đăng xuất'),
-          ),
-        ],
       ),
     );
-
-    if (!mounted || confirmed != true) return;
-
-    setState(() {
-      _isLoggingOut = true;
-    });
-
-    try {
-      await supabase.auth.signOut();
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Row(
-            children: [
-              Icon(Icons.check_circle_outline, color: Colors.white, size: 20),
-              SizedBox(width: 10),
-              Text('Đã đăng xuất khỏi hệ thống thành công.'),
-            ],
-          ),
-          backgroundColor: AppColors.primaryAction,
-          behavior: SnackBarBehavior.floating,
-          duration: Duration(seconds: 2),
-        ),
-      );
-
-      if (Navigator.of(context).canPop()) {
-        Navigator.of(context).popUntil((route) => route.isFirst);
-      }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Icon(Icons.error_outline, color: Colors.white, size: 20),
-              const SizedBox(width: 10),
-              Expanded(child: Text('Lỗi khi đăng xuất: $e')),
-            ],
-          ),
-          backgroundColor: AppColors.danger,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoggingOut = false;
-        });
-      }
-    }
   }
 
-  void _onNavDestinationSelected(int index) {
-    if (_visibleNavItems.any((item) => item.targetIndex == index)) {
-      setState(() {
-        _selectedIndex = index;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isWideScreen = constraints.maxWidth >= 840;
-
-        return Scaffold(
-          backgroundColor: AppColors.surface,
-          body: Row(
+  Widget _buildTopHeader() => Container(
+    height: 64,
+    padding: const EdgeInsets.symmetric(horizontal: 24),
+    decoration: const BoxDecoration(
+      color: AppColors.surface,
+      border: Border(bottom: BorderSide(color: AppColors.border)),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            widget.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+          ),
+        ),
+        const SizedBox(width: 16),
+        const Icon(Icons.person_rounded, color: AppColors.primary),
+        const SizedBox(width: 8),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 220),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Thanh điều hướng thanh lịch cho Desktop Windows
-              if (isWideScreen) _buildSidebar(constraints.maxWidth >= 1150),
-
-              // Vùng nội dung chính với Header phân cấp rõ nét
-              Expanded(
-                child: Column(
-                  children: [
-                    _buildTopHeader(),
-                    Expanded(
-                      child: Container(
-                        color: AppColors.background,
-                        child: _buildCurrentView(),
-                      ),
-                    ),
-                  ],
+              Text(
+                _name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
+              ),
+              Text(
+                _email,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: AppColors.textSecondary,
                 ),
               ),
             ],
           ),
-          bottomNavigationBar: isWideScreen
-              ? null
-              : Container(
-                  decoration: const BoxDecoration(
-                    border: Border(
-                      top: BorderSide(color: AppColors.border, width: 1),
-                    ),
-                  ),
-                  child: NavigationBar(
-                    selectedIndex: _visibleNavItems
-                        .indexWhere(
-                          (item) => item.targetIndex == _selectedIndex,
-                        )
-                        .clamp(0, _visibleNavItems.length - 1),
-                    onDestinationSelected: (visibleIdx) {
-                      if (visibleIdx >= 0 &&
-                          visibleIdx < _visibleNavItems.length) {
-                        _onNavDestinationSelected(
-                          _visibleNavItems[visibleIdx].targetIndex,
-                        );
-                      }
-                    },
-                    backgroundColor: AppColors.surface,
-                    indicatorColor: AppColors.primaryLight,
-                    height: 64,
-                    destinations: _visibleNavItems.map((item) {
-                      return NavigationDestination(
-                        icon: Icon(item.icon, size: 20),
-                        selectedIcon: Icon(
-                          item.activeIcon,
-                          color: AppColors.primary,
-                          size: 22,
-                        ),
-                        label: item.label,
-                      );
-                    }).toList(),
-                  ),
-                ),
-        );
-      },
-    );
-  }
-
-  /// Sidebar Desktop — Burgundy đậm, text trắng, chuyên nghiệp
-  Widget _buildSidebar(bool extended) {
+        ),
+        IconButton(
+          tooltip: 'Đăng xuất',
+          onPressed: _isLoggingOut ? null : _handleSignOut,
+          icon: const Icon(Icons.logout_rounded),
+        ),
+      ],
+    ),
+  );
+  Widget _buildSidebar(bool extended, {bool drawer = false}) {
     return Container(
-      width: extended ? 240 : 76,
+      width: drawer ? double.infinity : (extended ? 240 : 76),
       decoration: const BoxDecoration(
         color: AppColors.deep,
         border: Border(right: BorderSide(color: AppColors.deep, width: 1)),
@@ -485,7 +327,7 @@ class _HomeScreenState extends State<HomeScreen> {
           // Logo & Tên ứng dụng
           Container(
             height: 64,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: EdgeInsets.symmetric(horizontal: extended ? 16 : 12),
             alignment: Alignment.centerLeft,
             child: Row(
               children: [
@@ -539,7 +381,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(8),
                     child: InkWell(
-                      onTap: () => _onNavDestinationSelected(item.targetIndex),
+                      onTap: () {
+                        if (drawer) Navigator.of(context).pop();
+                        _onNavDestinationSelected(item.targetIndex);
+                      },
                       borderRadius: BorderRadius.circular(8),
                       hoverColor: Colors.white.withValues(alpha: 0.08),
                       splashColor: Colors.white.withValues(alpha: 0.12),
@@ -595,7 +440,12 @@ class _HomeScreenState extends State<HomeScreen> {
             child: SizedBox(
               width: double.infinity,
               child: InkWell(
-                onTap: _isLoggingOut ? null : _handleSignOut,
+                onTap: _isLoggingOut
+                    ? null
+                    : () {
+                        if (drawer) Navigator.of(context).pop();
+                        _handleSignOut();
+                      },
                 borderRadius: BorderRadius.circular(8),
                 hoverColor: Colors.white.withValues(alpha: 0.08),
                 child: Padding(
@@ -644,484 +494,88 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /// Top Header hiện đại: hiển thị tiêu đề hệ thống chuẩn hóa & tài khoản người dùng
-  Widget _buildTopHeader() {
-    User? currentUser;
-    try {
-      if (SupabaseConfig.isInitialized) {
-        currentUser = supabase.auth.currentUser;
-      }
-    } catch (_) {
-      currentUser = null;
-    }
-
-    final userEmail = currentUser?.email ?? 'Chưa cập nhật email';
-    final rawFullName = (_userProfile?['full_name'] as String?)?.trim();
-    final userFullName = (rawFullName != null && rawFullName.isNotEmpty)
-        ? rawFullName
-        : (_isProfileLoading
-              ? 'Đang tải...'
-              : (currentUser?.email?.split('@').first.isNotEmpty == true
-                    ? currentUser!.email!.split('@').first
-                    : 'Người dùng'));
-
-    return Container(
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(bottom: BorderSide(color: AppColors.border, width: 1)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              widget.title,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.2,
-                color: AppColors.textPrimary,
-              ),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          const SizedBox(width: 16),
-          // Thông tin người dùng nhỏ gọn trên Header
-          Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.border, width: 1),
-                ),
-                child: const Icon(
-                  Icons.person_rounded,
-                  size: 18,
-                  color: AppColors.primary,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    userFullName,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  Text(
-                    userEmail,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(width: 12),
-              IconButton(
-                tooltip: 'Đăng xuất',
-                icon: const Icon(
-                  Icons.logout_rounded,
-                  size: 18,
-                  color: AppColors.textSecondary,
-                ),
-                onPressed: _isLoggingOut ? null : _handleSignOut,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCurrentView() {
-    final role = _currentRole;
-    final isStudent = role == 'student';
-
-    switch (_selectedIndex) {
-      case 0:
-        return _buildOverviewTab();
-      case 1:
-        if (role == 'lecturer' || role == 'admin') {
-          return ProjectRepositoryScreen(
-            key: ValueKey('repo_all_$role'),
-            userRole: role,
-          );
-        }
-        if (role == 'student') {
-          return ProjectRepositoryScreen(
-            key: const ValueKey('repo_student'),
-            userRole: role,
-          );
-        }
-        return _buildRoleRestrictedPlaceholder('Kho đồ án');
-      case 2:
-        if (!isStudent) {
-          return _buildRoleRestrictedPlaceholder('AI gợi ý & đối chiếu đề tài');
-        }
-        return const ModulePlaceholderScreen(
-          moduleTitle: 'AI gợi ý & đối chiếu đề tài',
-          assignee: 'TV3 – Trần Đức Trung',
-          description:
-              'Phân tích định hướng, nguyện vọng của sinh viên để đề xuất 3-5 đề tài phù hợp. '
-              'Hệ thống tự động đối chiếu với dữ liệu kho đồ án đã duyệt để hạn chế trùng lặp ý tưởng.',
-          icon: Icons.auto_awesome_rounded,
-        );
-      case 3:
-        if (!isStudent) {
-          return _buildRoleRestrictedPlaceholder('Đề tài cá nhân');
-        }
-        return const PersonalTopicsScreen();
-      case 4:
-        if (!isStudent) {
-          return _buildRoleRestrictedPlaceholder(
-            'Kế hoạch & tiến độ thực hiện',
-          );
-        }
-        return const PlanningTabScreen();
-      case 6:
-        if (role != 'admin' && role != 'lecturer') {
-          return _buildOverviewTab();
-        }
-        return ProjectApprovalScreen(
-          key: ValueKey('approval_$role'),
-          userRole: role,
-        );
-      case 5:
-        return _buildProfileTab();
-      default:
-        return _buildOverviewTab();
-    }
-  }
-
-  Widget _buildRoleRestrictedPlaceholder(String moduleName) {
-    return Center(
-      child: Container(
-        margin: const EdgeInsets.all(24),
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.border),
-        ),
+  Widget _buildOverviewTab() => SingleChildScrollView(
+    padding: const EdgeInsets.all(24),
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1080),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Icon(
-              Icons.lock_outline_rounded,
-              size: 40,
-              color: AppColors.textSecondary,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Chức năng giới hạn',
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Mục "$moduleName" chỉ dành riêng cho tài khoản sinh viên.',
-              style: const TextStyle(
-                fontSize: 13,
-                color: AppColors.textSecondary,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Tab 0: Trang chủ tổng quan - Bố cục gọn gàng, giảm bóng đổ, tăng tính phân cấp
-  Widget _buildOverviewTab() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 28.0, vertical: 24.0),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1080),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // 1. Banner chào hỏi tinh tế
-              _buildGreetingBanner(),
-              const SizedBox(height: 24),
-
-              // 2. Khu vực thống kê tổng quan (không giả lập số liệu)
-              _buildStatsOverviewSection(),
-              const SizedBox(height: 28),
-
-              // 3. Khu vực truy cập nhanh 5 module
-              _buildQuickAccessSection(),
-              const SizedBox(height: 28),
-
-              // 4. Khu vực hoạt động gần đây
-              _buildRecentActivitiesSection(),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Banner chào đón nhẹ nhàng, nền trắng, điểm nhấn xanh tím tinh tế
-  Widget _buildGreetingBanner() {
-    User? currentUser;
-    try {
-      if (SupabaseConfig.isInitialized) {
-        currentUser = supabase.auth.currentUser;
-      }
-    } catch (_) {
-      currentUser = null;
-    }
-
-    final rawFullName = (_userProfile?['full_name'] as String?)?.trim();
-    final userFullName = (rawFullName != null && rawFullName.isNotEmpty)
-        ? rawFullName
-        : (_isProfileLoading
-              ? 'Đang tải...'
-              : (currentUser?.email?.split('@').first.isNotEmpty == true
-                    ? currentUser!.email!.split('@').first
-                    : 'Người dùng'));
-    final userRole = _roleLabel;
-
-    return Container(
-      padding: const EdgeInsets.all(22.0),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border, width: 1),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 50,
-            height: 50,
-            decoration: BoxDecoration(
-              color: AppColors.primaryLight,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Icon(
-              Icons.school_rounded,
-              color: AppColors.primary,
-              size: 26,
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(22),
+                child: Row(
                   children: [
-                    Flexible(
-                      child: Text(
-                        'Xin chào, $userFullName',
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
+                      width: 50,
+                      height: 50,
                       decoration: BoxDecoration(
                         color: AppColors.primaryLight,
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Text(
-                        userRole,
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
-                        ),
+                      child: const Icon(
+                        Icons.school_rounded,
+                        color: AppColors.primary,
+                        size: 26,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Xin chào, $_name',
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            _roleLabel,
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Hệ thống hỗ trợ định hướng và chuẩn bị đồ án tốt nghiệp',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
-        ],
+            const SizedBox(height: 24),
+            _buildQuickAccessSection(),
+          ],
+        ),
       ),
-    );
-  }
-
-  /// Khu vực thống kê: Card gọn, viền mảnh, rõ ràng thông số
-  Widget _buildStatsOverviewSection() {
-    final role = _currentRole;
-    if (role == null) return const SizedBox.shrink();
-    final isStudent = role == 'student';
-    final cards = [
-      _buildStatCard(title: 'Đồ án đã công bố', value: '—', subtitle: 'Chưa tích hợp thống kê', icon: Icons.library_books_rounded),
-      if (isStudent) ...[
-        _buildStatCard(title: 'Đồ án yêu thích', value: '—', subtitle: 'Chưa tích hợp thống kê', icon: Icons.bookmark_border_rounded, accent: const Color(0xFF946200)),
-        _buildStatCard(title: 'Đề tài cá nhân', value: '—', subtitle: 'Chưa tích hợp thống kê', icon: Icons.assignment_rounded, accent: const Color(0xFF475569)),
-        _buildStatCard(title: 'Tiến độ hoàn thành', value: '—', subtitle: 'Chưa tích hợp thống kê', icon: Icons.trending_up_rounded, accent: const Color(0xFF166534)),
-      ] else ...[
-        _buildStatCard(title: 'Đề xuất chờ duyệt', value: '—', subtitle: 'Chưa tích hợp thống kê', icon: Icons.pending_actions_rounded, accent: const Color(0xFF946200)),
-        _buildStatCard(title: 'Đề xuất bị từ chối', value: '—', subtitle: 'Chưa tích hợp thống kê', icon: Icons.cancel_outlined, accent: AppColors.danger),
-      ],
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(isStudent ? 'Tổng quan đồ án' : 'Tổng quan quản lý', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
-        const SizedBox(height: 12),
-        LayoutBuilder(builder: (context, constraints) {
-          final columns = constraints.maxWidth >= 960 ? (isStudent ? 4 : 3) : constraints.maxWidth >= 640 ? 2 : 1;
-          final width = (constraints.maxWidth - (columns - 1) * 14) / columns;
-          return Wrap(spacing: 14, runSpacing: 14, children: [
-            for (final card in cards) SizedBox(width: width, child: card),
-          ]);
-        }),
-      ],
-    );
-  }
-
-  Widget _buildStatCard({
-    required String title,
-    required String value,
-    required String subtitle,
-    required IconData icon,
-    Color accent = AppColors.primary,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(18.0),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border, width: 1),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.09),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(icon, color: accent, size: 20),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Khu vực truy cập nhanh: Card phẳng, phân cấp tốt, lọc theo role
+    ),
+  );
   Widget _buildQuickAccessSection() {
-    final role = _currentRole;
-    final isStudent = role == 'student';
-    final isLecturerOrAdmin = role == 'lecturer' || role == 'admin';
-
-    final allQuickModules = [
-      if (isStudent || isLecturerOrAdmin)
-        _QuickAccessItem(
-          title: isLecturerOrAdmin ? 'Quản lý kho đồ án' : 'Kho đồ án',
-          subtitle: isLecturerOrAdmin
-              ? 'Quản lý dữ liệu đồ án đã lưu trữ'
-              : 'Tra cứu & tham khảo đề tài khóa trước',
-          icon: isLecturerOrAdmin
-              ? Icons.inventory_2_rounded
-              : Icons.library_books_rounded,
-
-          targetIndex: 1,
-        ),
-      if (isLecturerOrAdmin)
-        _QuickAccessItem(title: 'Duyệt đề xuất', subtitle: 'Xét duyệt đề xuất bổ sung đồ án', icon: Icons.fact_check_rounded, targetIndex: 6),
-      if (isStudent)
-        _QuickAccessItem(
-          title: 'AI gợi ý đề tài',
-          subtitle: 'Gợi ý & đối chiếu hướng nghiên cứu',
-          icon: Icons.auto_awesome_rounded,
-
-          targetIndex: 2,
-        ),
-      if (isStudent)
-        _QuickAccessItem(
-          title: 'Đề tài cá nhân',
-          subtitle: 'Quản lý danh sách đề tài tự chọn',
-          icon: Icons.assignment_rounded,
-
-          targetIndex: 3,
-        ),
-      if (isStudent)
-        _QuickAccessItem(
-          title: 'Kế hoạch & tiến độ',
-          subtitle: 'Lập danh sách đầu việc & mốc thời gian',
-          icon: Icons.calendar_month_rounded,
-
-          targetIndex: 4,
-        ),
-      _QuickAccessItem(
-        title: 'Hồ sơ cá nhân',
-        subtitle: 'Thông tin tài khoản, lớp sinh hoạt',
-        icon: Icons.person_rounded,
-
-        targetIndex: 5,
-      ),
-    ];
-
+    final allQuickModules = _visibleNavItems
+        .where((item) => item.targetIndex != 0)
+        .map(
+          (item) => _QuickAccessItem(
+            title: item.label,
+            subtitle: switch (item.targetIndex) {
+              1 =>
+                _currentRole == 'admin'
+                    ? 'Quản lý dữ liệu đồ án'
+                    : 'Tra cứu đề tài khóa trước',
+              2 => 'Gợi ý và đối chiếu đề tài',
+              3 => 'Quản lý đề tài cá nhân',
+              4 => 'Lập kế hoạch và theo dõi tiến độ',
+              6 => 'Xét duyệt đề xuất bổ sung đồ án',
+              7 => 'Tạo và cấp lại mật khẩu tài khoản',
+              _ => 'Thông tin tài khoản cá nhân',
+            },
+            icon: item.activeIcon,
+            targetIndex: item.targetIndex,
+          ),
+        )
+        .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1190,7 +644,11 @@ class _HomeScreenState extends State<HomeScreen> {
                               children: [
                                 Text(
                                   module.title,
-                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textPrimary,
+                                  ),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -1225,472 +683,144 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /// Khu vực hoạt động gần đây: Trạng thái trống gọn gàng, tinh tế
-  Widget _buildRecentActivitiesSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Hoạt động gần đây',
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
-          ),
-        ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 28.0),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.border, width: 1),
-          ),
-          child: const Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.history_rounded,
-                  size: 28,
-                  color: AppColors.secondary,
-                ),
-                SizedBox(height: 10),
-                Text(
-                  'Hoạt động chưa được cập nhật',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  'Chưa tích hợp dữ liệu hoạt động gần đây.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// Tab 5: Hồ sơ cá nhân
-  Widget _buildProfileTab() {
-    User? currentUser;
-    try {
-      if (SupabaseConfig.isInitialized) {
-        currentUser = supabase.auth.currentUser;
-      }
-    } catch (_) {
-      currentUser = null;
-    }
-
-    final userEmail = currentUser?.email ?? 'Chưa xác định';
-    final userFullName =
-        _userProfile?['full_name'] as String? ?? 'Chưa cập nhật';
-    final studentCode =
-        _userProfile?['student_code'] as String? ?? 'Chưa cập nhật';
-    final className = _userProfile?['class_name'] as String? ?? 'Chưa cập nhật';
-    final role = _currentRole != null
-        ? _currentRole!.toUpperCase()
-        : 'CHƯA XÁC ĐỊNH';
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(28.0),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 580),
-          child: Container(
-            padding: const EdgeInsets.all(24.0),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.border, width: 1),
-            ),
-            child: _isProfileLoading && _userProfile == null
-                ? const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 40.0),
-                    child: Center(
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.primaryAction,
-                      ),
-                    ),
-                  )
-                : (_profileError != null && _userProfile == null)
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 24.0),
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.error_outline_rounded,
-                            color: AppColors.danger,
-                            size: 36,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            _profileError!,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: AppColors.danger,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          FilledButton.icon(
-                            onPressed: _fetchUserProfile,
-                            icon: const Icon(Icons.refresh_rounded, size: 16),
-                            label: const Text('Thử lại'),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: AppColors.primaryAction,
-                              foregroundColor: Colors.white,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildRoleRestrictedPlaceholder(String name) =>
+      Center(child: Text('Không có quyền truy cập $name'));
+  Widget _buildProfileTab() => SingleChildScrollView(
+    padding: const EdgeInsets.all(24),
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 580),
+        child: SizedBox(
+          width: double.infinity,
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 52,
-                            height: 52,
-                            decoration: BoxDecoration(
-                              color: AppColors.primaryLight,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(
-                              Icons.person_rounded,
-                              size: 28,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  userFullName,
-                                  style: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  userEmail,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (!_isEditingProfile)
-                            FilledButton.tonalIcon(
-                              onPressed: _userProfile == null
-                                  ? null
-                                  : () {
-                                      _populateProfileControllers();
-                                      setState(() {
-                                        _isEditingProfile = true;
-                                      });
-                                    },
-                              icon: const Icon(Icons.edit_rounded, size: 16),
-                              label: const Text('Chỉnh sửa'),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: AppColors.primaryLight,
-                                foregroundColor: AppColors.primary,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 8,
-                                ),
-                                textStyle: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
-                      const Divider(height: 1, color: AppColors.border),
-                      const SizedBox(height: 14),
-
-                      if (_isEditingProfile)
-                        _buildProfileEditForm(userEmail, role)
-                      else
-                        _buildProfileViewDetails(
-                          userEmail: userEmail,
-                          role: role,
-                          studentCode: studentCode,
-                          className: className,
-                        ),
-
-                      const SizedBox(height: 24),
-                      const Divider(height: 1, color: AppColors.border),
-                      const SizedBox(height: 20),
-
-                      // Nút Đăng xuất
-                      SizedBox(
-                        width: double.infinity,
-                        height: 42,
-                        child: OutlinedButton.icon(
-                          onPressed: _isLoggingOut ? null : _handleSignOut,
-                          icon: _isLoggingOut
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: AppColors.danger,
-                                  ),
-                                )
-                              : const Icon(
-                                  Icons.logout_rounded,
-                                  color: AppColors.danger,
-                                  size: 18,
-                                ),
-                          label: Text(
-                            _isLoggingOut
-                                ? 'Đang đăng xuất...'
-                                : 'Đăng xuất tài khoản',
-                            style: const TextStyle(
-                              color: AppColors.danger,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                            ),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(
-                              color: AppColors.danger,
-                              width: 1.2,
-                            ),
-                          ),
+                      const CircleAvatar(child: Icon(Icons.person_outline)),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          _name,
+                          style: Theme.of(context).textTheme.headlineSmall,
                         ),
                       ),
                     ],
                   ),
+                  const Divider(height: 32),
+                  ListTile(title: const Text('Email'), subtitle: Text(_email)),
+                  ListTile(
+                    title: const Text('Vai trò'),
+                    subtitle: Text(_roleLabel),
+                  ),
+                  if (_currentRole == 'student') ...[
+                    ListTile(
+                      title: const Text('Mã sinh viên'),
+                      subtitle: Text(
+                        _userProfile?['student_code']?.toString() ?? '—',
+                      ),
+                    ),
+                    ListTile(
+                      title: const Text('Lớp'),
+                      subtitle: Text(
+                        _userProfile?['class_name']?.toString() ?? '—',
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const ChangePasswordScreen(),
+                          ),
+                        ),
+                        icon: const Icon(Icons.lock_outline),
+                        label: const Text('Đổi mật khẩu'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: _isLoggingOut ? null : _handleSignOut,
+                        icon: const Icon(Icons.logout),
+                        label: const Text('Đăng xuất'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
+  Widget _buildCurrentView() {
+    final role = _currentRole;
+    final isStudent = role == 'student';
 
-  Widget _buildProfileViewDetails({
-    required String userEmail,
-    required String role,
-    required String studentCode,
-    required String className,
-  }) {
-    return Column(
-      children: [
-        _buildProfileInfoRow('Email (chỉ xem)', userEmail),
-        _buildProfileInfoRow('Vai trò (chỉ xem)', role),
-        _buildProfileInfoRow('Mã sinh viên', studentCode),
-        _buildProfileInfoRow('Lớp sinh hoạt', className),
-      ],
-    );
-  }
-
-  Widget _buildProfileEditForm(String userEmail, String role) {
-    return Form(
-      key: _profileFormKey,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Trường chỉ đọc (Email & Role)
-          _buildReadOnlyField(
-            label: 'Email (chỉ xem)',
-            value: userEmail,
-            icon: Icons.email_outlined,
-          ),
-          const SizedBox(height: 14),
-          _buildReadOnlyField(
-            label: 'Vai trò (chỉ xem)',
-            value: role.toUpperCase(),
-            icon: Icons.shield_outlined,
-          ),
-          const SizedBox(height: 18),
-          const Divider(height: 1, color: AppColors.border),
-          const SizedBox(height: 18),
-
-          // Trường Họ và tên
-          TextFormField(
-            controller: _fullNameController,
-            decoration: const InputDecoration(
-              labelText: 'Họ và tên *',
-              hintText: 'Nhập họ và tên',
-              prefixIcon: Icon(Icons.badge_outlined),
-            ),
-            validator: (value) {
-              if (value == null || value.trim().isEmpty) {
-                return 'Họ và tên không được để trống';
-              }
-              if (value.trim().length < 2) {
-                return 'Họ và tên phải có ít nhất 2 ký tự';
-              }
-              return null;
-            },
-          ),
-          const SizedBox(height: 14),
-
-          // Trường Mã sinh viên
-          TextFormField(
-            controller: _studentCodeController,
-            decoration: const InputDecoration(
-              labelText: 'Mã sinh viên',
-              hintText: 'Ví dụ: 2151060000',
-              prefixIcon: Icon(Icons.numbers_rounded),
-            ),
-            validator: (value) {
-              if (value != null && value.trim().isNotEmpty) {
-                if (value.trim().length < 3) {
-                  return 'Mã sinh viên không hợp lệ (tối thiểu 3 ký tự)';
-                }
-              }
-              return null;
-            },
-          ),
-          const SizedBox(height: 14),
-
-          // Trường Lớp sinh hoạt
-          TextFormField(
-            controller: _classNameController,
-            decoration: const InputDecoration(
-              labelText: 'Lớp sinh hoạt',
-              hintText: 'Ví dụ: 65KTPM',
-              prefixIcon: Icon(Icons.class_outlined),
-            ),
-          ),
-          const SizedBox(height: 22),
-
-          // Hàng nút Lưu & Hủy
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _isSavingProfile ? null : _handleCancelEdit,
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                  child: const Text('Hủy'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton(
-                  onPressed: _isSavingProfile ? null : _handleSaveProfile,
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                  child: _isSavingProfile
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Text('Lưu thông tin'),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildReadOnlyField({
-    required String label,
-    required String value,
-    required IconData icon,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceAlt,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 20, color: AppColors.textSecondary),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Icon(
-            Icons.lock_outline_rounded,
-            size: 16,
-            color: AppColors.textSecondary,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildProfileInfoRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7.0),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 13,
-              color: AppColors.textSecondary,
-            ),
-          ),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
-          ),
-        ],
-      ),
-    );
+    switch (_selectedIndex) {
+      case 0:
+        return _buildOverviewTab();
+      case 1:
+        if (role == 'lecturer' || role == 'admin') {
+          return ProjectRepositoryScreen(
+            key: ValueKey('repo_all_$role'),
+            userRole: role,
+          );
+        }
+        if (role == 'student') {
+          return ProjectRepositoryScreen(
+            key: const ValueKey('repo_student'),
+            userRole: role,
+          );
+        }
+        return _buildRoleRestrictedPlaceholder('Kho đồ án');
+      case 2:
+        if (!isStudent) {
+          return _buildRoleRestrictedPlaceholder('AI gợi ý & đối chiếu đề tài');
+        }
+        return const ModulePlaceholderScreen(
+          moduleTitle: 'AI gợi ý & đối chiếu đề tài',
+          assignee: 'TV3 – Trần Đức Trung',
+          description:
+              'Phân tích định hướng, nguyện vọng của sinh viên để đề xuất 3-5 đề tài phù hợp. '
+              'Hệ thống tự động đối chiếu với dữ liệu kho đồ án đã duyệt để hạn chế trùng lặp ý tưởng.',
+          icon: Icons.auto_awesome_rounded,
+        );
+      case 3:
+        if (!isStudent) {
+          return _buildRoleRestrictedPlaceholder('Đề tài cá nhân');
+        }
+        return const PersonalTopicsScreen();
+      case 4:
+        if (!isStudent) {
+          return _buildRoleRestrictedPlaceholder(
+            'Kế hoạch & tiến độ thực hiện',
+          );
+        }
+        return const PlanningTabScreen();
+      case 6:
+        if (role != 'admin' && role != 'lecturer') {
+          return _buildOverviewTab();
+        }
+        return ProjectApprovalScreen(
+          key: ValueKey('approval_$role'),
+          userRole: role,
+        );
+      case 7:
+        return role == 'admin'
+            ? const ManageAccountsScreen()
+            : _buildOverviewTab();
+      case 5:
+        return _buildProfileTab();
+      default:
+        return _buildOverviewTab();
+    }
   }
 }
 
