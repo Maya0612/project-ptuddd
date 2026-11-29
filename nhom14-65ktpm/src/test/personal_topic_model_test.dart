@@ -2,6 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nhom14_app/models/personal_topic_model.dart';
 
 void main() {
+  test('defaults missing approval status to draft', () {
+    const topic = PersonalTopic(title: 'Nghiên cứu xe tự lái');
+
+    expect(topic.approvalStatus, 'draft');
+  });
+
   test('maps personal topic rows to the shared Supabase schema', () {
     final topic = PersonalTopic.fromJson({
       'id': 'topic-1',
@@ -13,6 +19,7 @@ void main() {
       'approach': 'Huấn luyện và đánh giá mô hình',
       'technologies': ['Flutter', 'Supabase'],
       'status': 'preparing',
+      'approval_status': 'approved',
       'source': 'ai',
       'created_at': '2026-11-28T10:00:00Z',
       'updated_at': '2026-11-28T10:00:00Z',
@@ -23,6 +30,7 @@ void main() {
     expect(topic.approach, 'Huấn luyện và đánh giá mô hình');
     expect(topic.technologies, ['Flutter', 'Supabase']);
     expect(topic.statusLabel, 'Chuẩn bị');
+    expect(topic.approvalStatus, 'approved');
     expect(topic.source, 'ai');
   });
 
@@ -41,7 +49,6 @@ void main() {
       'objective',
       'approach',
       'technologies',
-      'status',
       'source',
     });
     expect(topic.toUpdateJson().keys.toSet(), {
@@ -50,9 +57,8 @@ void main() {
       'objective',
       'approach',
       'technologies',
-      'status',
     });
-    expect(topic.toInsertJson()['status'], 'exploring');
+    expect(topic.toInsertJson().containsKey('status'), isFalse);
     expect(topic.toInsertJson()['technologies'], ['Flutter', 'Supabase']);
   });
 }

@@ -87,7 +87,6 @@ class _PersonalTopicsScreenState extends State<PersonalTopicsScreen> {
         !_fields.any((f) => f.id == selectedFieldId)) {
       selectedFieldId = null;
     }
-    String selectedStatus = existingTopic?.status ?? 'exploring';
     final formKey = GlobalKey<FormState>();
     bool isSaving = false;
 
@@ -168,35 +167,16 @@ class _PersonalTopicsScreenState extends State<PersonalTopicsScreen> {
                         ),
                         const SizedBox(height: 12),
                       ],
-                      DropdownButtonFormField<String>(
-                        initialValue: selectedStatus,
+                      InputDecorator(
                         decoration: const InputDecoration(
                           labelText: 'Trạng thái',
+                          helperText: 'Tự động cập nhật theo tiến độ kế hoạch và công việc.',
                           border: OutlineInputBorder(),
                         ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'exploring',
-                            child: Text('Ý tưởng'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'preparing',
-                            child: Text('Chuẩn bị'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'in_progress',
-                            child: Text('Đang phát triển'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'completed',
-                            child: Text('Hoàn thành'),
-                          ),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) {
-                            setModalState(() => selectedStatus = val);
-                          }
-                        },
+                        child: Text(
+                          existingTopic?.statusLabel ?? 'Ý tưởng',
+                          style: Theme.of(context).textTheme.bodyLarge,
+                        ),
                       ),
                       const SizedBox(height: 12),
                       TextFormField(
@@ -257,7 +237,6 @@ class _PersonalTopicsScreenState extends State<PersonalTopicsScreen> {
                                                 technology.isNotEmpty,
                                           )
                                           .toList(),
-                                      status: selectedStatus,
                                       source: existingTopic?.source ?? 'manual',
                                     );
 
