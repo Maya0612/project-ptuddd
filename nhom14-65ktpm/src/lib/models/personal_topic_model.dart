@@ -75,7 +75,6 @@ class PersonalTopic {
       'objective': objective,
       'approach': approach,
       'technologies': technologies,
-      'status': status,
       'source': source,
     };
   }

@@ -49,7 +49,6 @@ void main() {
       'objective',
       'approach',
       'technologies',
-      'status',
       'source',
     });
     expect(topic.toUpdateJson().keys.toSet(), {
@@ -59,7 +58,7 @@ void main() {
       'approach',
       'technologies',
     });
-    expect(topic.toInsertJson()['status'], 'exploring');
+    expect(topic.toInsertJson().containsKey('status'), isFalse);
     expect(topic.toInsertJson()['technologies'], ['Flutter', 'Supabase']);
   });
 }

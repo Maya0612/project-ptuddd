@@ -87,7 +87,6 @@ class PersonalTopicService {
       'objective': objective,
       'approach': approach,
       'technologies': technologies,
-      'status': 'exploring',
       'source': 'ai',
     };
 
