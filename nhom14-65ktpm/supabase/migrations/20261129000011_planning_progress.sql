@@ -56,6 +56,7 @@ BEGIN
     UPDATE public.personal_topics AS pt
     SET status = v_topic_status
     WHERE pt.id = p_topic_id
+      AND pt.approval_status = 'approved'
       AND pt.status IS DISTINCT FROM v_topic_status;
 END;
 $$;

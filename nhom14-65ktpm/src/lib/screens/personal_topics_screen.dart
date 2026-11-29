@@ -87,7 +87,6 @@ class _PersonalTopicsScreenState extends State<PersonalTopicsScreen> {
         !_fields.any((f) => f.id == selectedFieldId)) {
       selectedFieldId = null;
     }
-    final selectedStatus = existingTopic?.status ?? 'exploring';
     final formKey = GlobalKey<FormState>();
     bool isSaving = false;
 
@@ -238,7 +237,6 @@ class _PersonalTopicsScreenState extends State<PersonalTopicsScreen> {
                                                 technology.isNotEmpty,
                                           )
                                           .toList(),
-                                      status: selectedStatus,
                                       source: existingTopic?.source ?? 'manual',
                                     );
 
