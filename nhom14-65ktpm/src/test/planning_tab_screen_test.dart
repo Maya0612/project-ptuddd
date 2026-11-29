@@ -111,7 +111,11 @@ void main() {
 
   testWidgets('creates a plan and task from an approved topic', (tester) async {
     final topicService = _FakePersonalTopicService([
-      const PersonalTopic(id: 'topic-1', title: 'Đề tài đã duyệt'),
+      const PersonalTopic(
+        id: 'topic-1',
+        title: 'Đề tài đã duyệt',
+        approvalStatus: 'approved',
+      ),
     ]);
     final planningService = _FakePlanningService();
     addTearDown(topicService.dispose);

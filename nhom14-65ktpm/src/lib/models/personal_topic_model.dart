@@ -22,7 +22,7 @@ class PersonalTopic {
     this.approach,
     this.technologies = const [],
     this.status = 'exploring',
-    this.approvalStatus = 'pending',
+    this.approvalStatus = 'draft',
     this.source = 'manual',
     this.createdAt,
     this.updatedAt,
@@ -57,7 +57,7 @@ class PersonalTopic {
       approach: json['approach'] as String?,
       technologies: technologies.map((value) => value.toString()).toList(),
       status: json['status'] as String? ?? 'exploring',
-      approvalStatus: json['approval_status'] as String? ?? 'pending',
+      approvalStatus: json['approval_status'] as String? ?? 'draft',
       source: json['source'] as String? ?? 'manual',
       createdAt: json['created_at'] == null
           ? null

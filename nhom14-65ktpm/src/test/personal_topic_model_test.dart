@@ -2,10 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nhom14_app/models/personal_topic_model.dart';
 
 void main() {
-  test('defaults missing approval status to pending', () {
+  test('defaults missing approval status to draft', () {
     const topic = PersonalTopic(title: 'Nghiên cứu xe tự lái');
 
-    expect(topic.approvalStatus, 'pending');
+    expect(topic.approvalStatus, 'draft');
   });
 
   test('maps personal topic rows to the shared Supabase schema', () {

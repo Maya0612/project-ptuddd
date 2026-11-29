@@ -1,14 +1,5 @@
 BEGIN;
 
-ALTER TABLE public.personal_topics
-    ADD COLUMN approval_status TEXT NOT NULL DEFAULT 'pending'
-    CHECK (
-        approval_status IN ('draft', 'pending', 'approved', 'rejected')
-    );
-
-CREATE INDEX idx_personal_topics_user_approval_status
-    ON public.personal_topics(user_id, approval_status);
-
 ALTER TABLE public.tasks
     ADD COLUMN reference_url TEXT,
     ADD COLUMN attachment_url TEXT,
@@ -55,43 +46,6 @@ CREATE POLICY task_attachments_delete_own
         bucket_id = 'task-attachments'
         AND (storage.foldername(name))[1] = (SELECT auth.uid()::TEXT)
         AND (SELECT public.get_my_role()) = 'student'
-    );
-
-CREATE OR REPLACE FUNCTION public.owns_approved_personal_topic(
-    p_topic_id UUID
-)
-RETURNS BOOLEAN
-LANGUAGE sql
-STABLE
-SECURITY INVOKER
-SET search_path = ''
-AS $$
-    SELECT EXISTS (
-        SELECT 1
-        FROM public.personal_topics AS pt
-        WHERE pt.id = p_topic_id
-          AND pt.user_id = (SELECT auth.uid())
-          AND pt.approval_status = 'approved'
-          AND (SELECT public.get_my_role()) = 'student'
-    );
-$$;
-
-REVOKE ALL
-    ON FUNCTION public.owns_approved_personal_topic(UUID)
-    FROM PUBLIC, anon, authenticated;
-
-GRANT EXECUTE
-    ON FUNCTION public.owns_approved_personal_topic(UUID)
-    TO authenticated;
-
-DROP POLICY plans_insert_own ON public.plans;
-
-CREATE POLICY plans_insert_own
-    ON public.plans
-    FOR INSERT
-    TO authenticated
-    WITH CHECK (
-        public.owns_approved_personal_topic(personal_topic_id)
     );
 
 CREATE OR REPLACE FUNCTION public.sync_personal_topic_progress(
