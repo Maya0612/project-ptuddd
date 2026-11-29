@@ -507,6 +507,12 @@
       "verify_jwt": false,
       "import_map": "./functions/change-password/deno.json",
       "entrypoint": "./functions/change-password/index.ts"
+    },
+    "ai-topic-suggestions": {
+      "enabled": true,
+      "verify_jwt": true,
+      "import_map": "./functions/ai-topic-suggestions/deno.json",
+      "entrypoint": "./functions/ai-topic-suggestions/index.ts"
     }
   }
 }

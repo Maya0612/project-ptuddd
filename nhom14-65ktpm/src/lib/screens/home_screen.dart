@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/supabase_config.dart';
 import '../core/theme/app_theme.dart';
 import 'personal_topics_screen.dart';
-import 'module_placeholder_screen.dart';
+import 'ai_suggestion_screen.dart';
 import 'planning_tab_screen.dart';
 import 'project_approval_screen.dart';
 import 'project_repository_screen.dart';
@@ -784,14 +784,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if (!isStudent) {
           return _buildRoleRestrictedPlaceholder('AI gợi ý & đối chiếu đề tài');
         }
-        return const ModulePlaceholderScreen(
-          moduleTitle: 'AI gợi ý & đối chiếu đề tài',
-          assignee: 'TV3 – Trần Đức Trung',
-          description:
-              'Phân tích định hướng, nguyện vọng của sinh viên để đề xuất 3-5 đề tài phù hợp. '
-              'Hệ thống tự động đối chiếu với dữ liệu kho đồ án đã duyệt để hạn chế trùng lặp ý tưởng.',
-          icon: Icons.auto_awesome_rounded,
-        );
+        return const AiSuggestionScreen();
       case 3:
         if (!isStudent) {
           return _buildRoleRestrictedPlaceholder('Đề tài cá nhân');
