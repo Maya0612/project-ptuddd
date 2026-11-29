@@ -3,10 +3,94 @@ import 'package:flutter/material.dart';
 import '../core/supabase_config.dart';
 import '../core/theme/app_theme.dart';
 import '../models/field_model.dart';
+import '../models/personal_topic_model.dart';
 import '../models/project_model.dart';
+import '../services/personal_topic_service.dart';
 import '../services/project_repository_service.dart';
 import '../widgets/project_approval_widgets.dart';
 import 'project_detail_screen.dart';
+
+class _ApprovalProposalItem {
+  const _ApprovalProposalItem({
+    required this.id,
+    this.studentCode,
+    this.studentName,
+    this.className,
+    required this.title,
+    this.supervisorName,
+    this.supervisorId,
+    this.departmentName,
+    this.fieldId,
+    this.technologies = const [],
+    this.year,
+    required this.status,
+    this.rejectionReason,
+    required this.isPendingLecturer,
+    required this.isPendingAdmin,
+    required this.isPublished,
+    required this.original,
+  });
+
+  final String id;
+  final String? studentCode;
+  final String? studentName;
+  final String? className;
+  final String title;
+  final String? supervisorName;
+  final String? supervisorId;
+  final String? departmentName;
+  final String? fieldId;
+  final List<String> technologies;
+  final int? year;
+  final String status;
+  final String? rejectionReason;
+  final bool isPendingLecturer;
+  final bool isPendingAdmin;
+  final bool isPublished;
+  final Object original;
+
+  factory _ApprovalProposalItem.fromProject(ProjectModel p) =>
+      _ApprovalProposalItem(
+        id: p.id,
+        studentCode: p.studentCode,
+        studentName: p.studentName,
+        className: p.className,
+        title: p.title,
+        supervisorName: p.supervisorName,
+        supervisorId: p.supervisorId,
+        departmentName: p.departmentName,
+        fieldId: p.fieldId,
+        technologies: p.technologies,
+        year: p.year,
+        status: p.status,
+        rejectionReason: p.rejectionReason,
+        isPendingLecturer: p.isPendingLecturer,
+        isPendingAdmin: p.isPendingAdmin,
+        isPublished: p.isPublished,
+        original: p,
+      );
+
+  factory _ApprovalProposalItem.fromTopic(TopicReviewItem t) =>
+      _ApprovalProposalItem(
+        id: t.id,
+        studentCode: t.studentCode,
+        studentName: t.fullName,
+        className: t.className,
+        title: t.title,
+        supervisorName: t.lecturerName,
+        supervisorId: t.lecturerId,
+        departmentName: '—',
+        fieldId: t.fieldId,
+        technologies: t.technologies,
+        year: t.submittedAt?.year,
+        status: t.approvalStatus,
+        rejectionReason: null,
+        isPendingLecturer: t.isPendingLecturer,
+        isPendingAdmin: t.isPendingAdmin,
+        isPublished: false,
+        original: t,
+      );
+}
 
 /// Màn hình riêng cho chức năng "Duyệt đề xuất" của giảng viên / quản trị viên.
 class ProjectApprovalScreen extends StatefulWidget {
@@ -14,20 +98,23 @@ class ProjectApprovalScreen extends StatefulWidget {
     super.key,
     this.userRole,
     this.service,
+    this.topicService,
   });
 
   /// Vai trò người dùng ('lecturer', 'admin').
   /// Nếu bỏ trống, màn hình sẽ tự truy vấn bảng `profiles`.
   final String? userRole;
   final ProjectRepositoryService? service;
+  final PersonalTopicService? topicService;
 
   @override
   State<ProjectApprovalScreen> createState() => _ProjectApprovalScreenState();
 }
 
 class _ProjectApprovalScreenState extends State<ProjectApprovalScreen> {
-  late final ProjectRepositoryService _service =
-      widget.service ?? ProjectRepositoryService();
+  late final ProjectRepositoryService? _repoService = widget.service;
+  late final PersonalTopicService _topicService =
+      widget.topicService ?? PersonalTopicService();
   final TextEditingController _searchController = TextEditingController();
 
   static const int _pageSize = 10;
@@ -37,7 +124,7 @@ class _ProjectApprovalScreenState extends State<ProjectApprovalScreen> {
   String? _errorMessage;
 
   List<FieldModel> _fields = [];
-  List<ProjectModel> _projects = [];
+  List<_ApprovalProposalItem> _proposals = [];
   final Set<String> _reviewingProjectIds = {};
 
   String _searchQuery = '';
@@ -142,18 +229,31 @@ class _ProjectApprovalScreenState extends State<ProjectApprovalScreen> {
     });
 
     try {
-      final results = await Future.wait([
-        _service.fetchFields(),
-        _service.fetchProjectsForManager(),
-      ]);
+      List<FieldModel> fields = [];
+      if (_repoService != null) {
+        try {
+          fields = await _repoService.fetchFields();
+        } catch (_) {}
+      }
+
+      final List<_ApprovalProposalItem> proposals = [];
+
+      if (_repoService != null && widget.topicService == null) {
+        final projects = await _repoService.fetchProjectsForManager();
+        for (final p in projects) {
+          proposals.add(_ApprovalProposalItem.fromProject(p));
+        }
+      } else {
+        final queue = await _topicService.getTopicReviewQueue();
+        for (final item in queue) {
+          proposals.add(_ApprovalProposalItem.fromTopic(item));
+        }
+      }
 
       if (!mounted) return;
-      final fields = results[0] as List<FieldModel>;
-      final projects = results[1] as List<ProjectModel>;
-
       setState(() {
         _fields = fields;
-        _projects = projects;
+        _proposals = proposals;
         _sanitizeSelectedFilters();
         _isLoading = false;
       });
@@ -181,7 +281,7 @@ class _ProjectApprovalScreenState extends State<ProjectApprovalScreen> {
   }
 
   List<int> get _availableYears {
-    final years = _projects
+    final years = _proposals
         .map((p) => p.year)
         .whereType<int>()
         .toSet()
@@ -192,7 +292,7 @@ class _ProjectApprovalScreenState extends State<ProjectApprovalScreen> {
 
   List<String> get _availableTechnologies {
     final techs = <String>{};
-    for (final project in _projects) {
+    for (final project in _proposals) {
       for (final tech in project.technologies) {
         final trimmed = tech.trim();
         if (trimmed.isNotEmpty) {
@@ -224,15 +324,16 @@ class _ProjectApprovalScreenState extends State<ProjectApprovalScreen> {
     });
   }
 
-  List<ProjectModel> get _filteredProjects {
+  List<_ApprovalProposalItem> get _filteredProjects {
     final query = _searchQuery.trim().toLowerCase();
 
-    return _projects.where((project) {
+    return _proposals.where((project) {
       // Màn hình Duyệt đề xuất chỉ hiển thị các đề xuất (loại bỏ đồ án kho đã công bố)
       if (project.isPublished) {
         return false;
       }
       if (_isLecturer &&
+          project.original is ProjectModel &&
           (_currentUserId == null || project.supervisorId != _currentUserId)) {
         return false;
       }
@@ -254,7 +355,6 @@ class _ProjectApprovalScreenState extends State<ProjectApprovalScreen> {
       if (query.isNotEmpty) {
         final searchableFields = [
           project.title,
-          project.description ?? '',
           project.studentCode ?? '',
           project.studentName ?? '',
           project.className ?? '',
@@ -274,10 +374,12 @@ class _ProjectApprovalScreenState extends State<ProjectApprovalScreen> {
     }).toList();
   }
 
-  ({int currentPage, int totalPages, List<ProjectModel> items})
-      _paginateProjects(List<ProjectModel> filteredList) {
-    final totalPages =
-        (filteredList.length / _pageSize).ceil().clamp(1, 999999);
+  ({int currentPage, int totalPages, List<_ApprovalProposalItem> items})
+  _paginateProjects(List<_ApprovalProposalItem> filteredList) {
+    final totalPages = (filteredList.length / _pageSize).ceil().clamp(
+      1,
+      999999,
+    );
     final currentPage = _currentPage.clamp(1, totalPages);
 
     if (_currentPage > totalPages) {
@@ -300,28 +402,81 @@ class _ProjectApprovalScreenState extends State<ProjectApprovalScreen> {
     );
   }
 
-  Future<void> _openProjectDetail(ProjectModel project) async {
+  Future<void> _openProjectDetail(_ApprovalProposalItem project) async {
     final role = _role;
     if (role == null) return;
 
-    final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => ProjectDetailScreen(
-          project: project,
-          userRole: role,
-          fields: _fields,
-          service: _service,
+    if (project.original is ProjectModel) {
+      final changed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(
+          builder: (_) => ProjectDetailScreen(
+            project: project.original as ProjectModel,
+            userRole: role,
+            fields: _fields,
+            service: _repoService,
+          ),
         ),
-      ),
-    );
+      );
 
-    if (changed == true && mounted) {
-      await _loadData();
+      if (changed == true && mounted) {
+        await _loadData();
+      }
+    } else {
+      final topic = project.original as TopicReviewItem;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(topic.title),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Sinh viên: ${topic.fullName} (${topic.studentCode ?? '—'} - ${topic.className ?? '—'})',
+                ),
+                const SizedBox(height: 6),
+                Text('Giảng viên HD: ${topic.lecturerName ?? '—'}'),
+                const SizedBox(height: 10),
+                if (topic.objective != null) ...[
+                  const Text(
+                    'Mục tiêu:',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  Text(topic.objective!),
+                  const SizedBox(height: 8),
+                ],
+                if (topic.approach != null) ...[
+                  const Text(
+                    'Hướng tiếp cận:',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  Text(topic.approach!),
+                  const SizedBox(height: 8),
+                ],
+                if (topic.technologies.isNotEmpty) ...[
+                  const Text(
+                    'Công nghệ:',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  Text(topic.technologies.join(', ')),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Đóng'),
+            ),
+          ],
+        ),
+      );
     }
   }
 
   Future<void> _handleReviewProposal(
-    ProjectModel project, {
+    _ApprovalProposalItem project, {
     required bool approve,
     required bool isLevel1,
   }) async {
@@ -342,25 +497,41 @@ class _ProjectApprovalScreenState extends State<ProjectApprovalScreen> {
 
     setState(() => _reviewingProjectIds.add(project.id));
     try {
-      if (isLevel1) {
-        await _service.reviewProposalLevel1(
-          projectId: project.id,
-          approve: approve,
-          reason: reason,
-        );
+      if (project.original is TopicReviewItem) {
+        if (isLevel1) {
+          await _topicService.reviewTopicAsLecturer(
+            topicId: project.id,
+            approve: approve,
+            rejectionReason: reason,
+          );
+        } else {
+          await _topicService.reviewTopicAsAdmin(
+            topicId: project.id,
+            approve: approve,
+            rejectionReason: reason,
+          );
+        }
       } else {
-        await _service.reviewProposalLevel2(
-          projectId: project.id,
-          approve: approve,
-          reason: reason,
-        );
+        if (isLevel1) {
+          await _repoService!.reviewProposalLevel1(
+            projectId: project.id,
+            approve: approve,
+            reason: reason,
+          );
+        } else {
+          await _repoService!.reviewProposalLevel2(
+            projectId: project.id,
+            approve: approve,
+            reason: reason,
+          );
+        }
       }
       if (!mounted) return;
       _showSnackBar(
         approve
             ? (isLevel1
-                ? 'Đã duyệt Cấp 1 và chuyển lên Admin.'
-                : 'Đã duyệt đề xuất đồ án thành công.')
+                  ? 'Đã duyệt Cấp 1 và chuyển lên Admin.'
+                  : 'Đã duyệt đề xuất đồ án thành công.')
             : 'Đã từ chối đề xuất đồ án.',
       );
       await _loadData();
@@ -445,10 +616,7 @@ class _ProjectApprovalScreenState extends State<ProjectApprovalScreen> {
           IconButton(
             tooltip: 'Làm mới',
             onPressed: _isLoading || !_isManager ? null : _loadData,
-            icon: const Icon(
-              Icons.refresh_rounded,
-              color: AppColors.primary,
-            ),
+            icon: const Icon(Icons.refresh_rounded, color: AppColors.primary),
           ),
         ],
       ),
@@ -760,12 +928,8 @@ class _ProjectApprovalScreenState extends State<ProjectApprovalScreen> {
                   borderRadius: BorderRadius.circular(8),
                   clipBehavior: Clip.antiAlias,
                   child: Table(
-                    border: TableBorder.all(
-                      color: AppColors.border,
-                      width: 1,
-                    ),
-                    defaultVerticalAlignment:
-                        TableCellVerticalAlignment.middle,
+                    border: TableBorder.all(color: AppColors.border, width: 1),
+                    defaultVerticalAlignment: TableCellVerticalAlignment.middle,
                     columnWidths: const {
                       0: FixedColumnWidth(50),
                       1: FixedColumnWidth(130),
@@ -837,15 +1001,15 @@ class _ProjectApprovalScreenState extends State<ProjectApprovalScreen> {
   TableRow _buildProjectTableRow({
     required int index,
     required int currentPage,
-    required ProjectModel project,
+    required _ApprovalProposalItem project,
   }) {
     final rowNumber = (currentPage - 1) * _pageSize + index + 1;
     final isReviewing = _reviewingProjectIds.contains(project.id);
     final canReviewLevel1 =
         _isLecturer &&
         project.isPendingLecturer &&
-        _currentUserId != null &&
-        project.supervisorId == _currentUserId;
+        (project.original is TopicReviewItem ||
+            (_currentUserId != null && project.supervisorId == _currentUserId));
     final canReviewLevel2 = _isAdmin && project.isPendingAdmin;
 
     void handleTap() => _openProjectDetail(project);
@@ -891,9 +1055,7 @@ class _ProjectApprovalScreenState extends State<ProjectApprovalScreen> {
           onTap: handleTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-            child: Center(
-              child: ProposalStatusBadge(status: project.status),
-            ),
+            child: Center(child: ProposalStatusBadge(status: project.status)),
           ),
         ),
         _buildTableDataCell(
@@ -1047,7 +1209,9 @@ class _ProjectApprovalScreenState extends State<ProjectApprovalScreen> {
       onPressed: enabled ? onPressed : null,
       style: OutlinedButton.styleFrom(
         foregroundColor: AppColors.primary,
-        disabledForegroundColor: AppColors.textSecondary.withValues(alpha: 0.45),
+        disabledForegroundColor: AppColors.textSecondary.withValues(
+          alpha: 0.45,
+        ),
         backgroundColor: AppColors.primaryLight.withValues(alpha: 0.5),
         disabledBackgroundColor: AppColors.background,
         side: BorderSide(
@@ -1056,9 +1220,7 @@ class _ProjectApprovalScreenState extends State<ProjectApprovalScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         minimumSize: const Size(0, 36),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

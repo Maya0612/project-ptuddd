@@ -1,12 +1,19 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../models/personal_topic_model.dart';
 
 class PersonalTopicService {
-  final SupabaseClient _supabase;
+  final SupabaseClient? _customClient;
 
   // Hỗ trợ truyền tham số {SupabaseClient? client} cho module Planning & Test của nhóm
-  PersonalTopicService({SupabaseClient? client})
-      : _supabase = client ?? Supabase.instance.client;
+  PersonalTopicService({SupabaseClient? client}) : _customClient = client;
+
+  SupabaseClient get _supabase {
+    final c = _customClient;
+    if (c != null) return c;
+    if (Supabase.instance.isInitialized) return Supabase.instance.client;
+    throw StateError('Supabase client chưa được khởi tạo');
+  }
 
   String get _currentUserId {
     final user = _supabase.auth.currentUser;
@@ -108,6 +115,7 @@ class PersonalTopicService {
       'approach': approach,
       'technologies': technologies,
       'source': 'ai',
+      'approval_status': 'draft',
     };
 
     final response = await _supabase
@@ -145,9 +153,57 @@ class PersonalTopicService {
   }) async {
     await _supabase.rpc(
       'submit_personal_topic',
+      params: {'p_topic_id': topicId, 'p_lecturer_id': lecturerId},
+    );
+  }
+
+  // M4-08: Lấy danh sách hàng đợi duyệt đề tài (Giảng viên / Admin)
+  Future<List<TopicReviewItem>> getTopicReviewQueue() async {
+    final response = await _supabase.rpc('get_topic_review_queue');
+    return (response as List)
+        .map(
+          (json) =>
+              TopicReviewItem.fromJson(Map<String, dynamic>.from(json as Map)),
+        )
+        .toList();
+  }
+
+  // M4-09: Giảng viên xét duyệt đề tài cấp 1
+  Future<void> reviewTopicAsLecturer({
+    required String topicId,
+    required bool approve,
+    String? rejectionReason,
+  }) async {
+    final trimmedReason = rejectionReason?.trim();
+    if (!approve && (trimmedReason == null || trimmedReason.isEmpty)) {
+      throw Exception('Vui lòng nhập lý do từ chối.');
+    }
+    await _supabase.rpc(
+      'review_topic_as_lecturer',
       params: {
         'p_topic_id': topicId,
-        'p_lecturer_id': lecturerId,
+        'p_approval_status': approve ? 'approved' : 'rejected',
+        'p_rejection_reason': approve ? null : trimmedReason,
+      },
+    );
+  }
+
+  // M4-10: Quản trị viên xét duyệt đề tài cấp 2
+  Future<void> reviewTopicAsAdmin({
+    required String topicId,
+    required bool approve,
+    String? rejectionReason,
+  }) async {
+    final trimmedReason = rejectionReason?.trim();
+    if (!approve && (trimmedReason == null || trimmedReason.isEmpty)) {
+      throw Exception('Vui lòng nhập lý do từ chối.');
+    }
+    await _supabase.rpc(
+      'review_topic_as_admin',
+      params: {
+        'p_topic_id': topicId,
+        'p_approval_status': approve ? 'approved' : 'rejected',
+        'p_rejection_reason': approve ? null : trimmedReason,
       },
     );
   }

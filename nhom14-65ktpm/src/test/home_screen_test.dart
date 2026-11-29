@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nhom14_app/core/theme/app_theme.dart';
+import 'package:nhom14_app/screens/ai_suggestion_screen.dart';
 import 'package:nhom14_app/screens/home_screen.dart';
-import 'package:nhom14_app/screens/module_placeholder_screen.dart';
+import 'package:nhom14_app/screens/manage_accounts_screen.dart';
+import 'package:nhom14_app/screens/project_approval_screen.dart';
+import 'package:nhom14_app/screens/project_repository_screen.dart';
 
 void main() {
   void setupDesktopViewport(WidgetTester tester) {
@@ -37,55 +40,32 @@ void main() {
 
       // 1. Kiểm tra AppBar và Header
       expect(find.text('Trang Chủ Kiểm Thử'), findsOneWidget);
-      expect(find.textContaining('Xin chào'), findsOneWidget);
-      expect(
-        find.text('Hệ thống hỗ trợ định hướng và chuẩn bị đồ án tốt nghiệp'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Xin chào, Nguyễn Văn A'), findsOneWidget);
+      expect(find.text('Sinh viên'), findsOneWidget);
 
-      // 2. Kiểm tra khu vực tổng quan (các thẻ thống kê với giá trị 0 mặc định)
-      expect(find.text('Tổng quan đồ án'), findsOneWidget);
-      expect(find.text('Đồ án đã công bố'), findsOneWidget);
-      expect(find.text('Đồ án yêu thích'), findsOneWidget);
-      expect(find.text('Tiến độ hoàn thành'), findsOneWidget);
-      expect(find.text('—'), findsNWidgets(4));
-
-      // 3. Kiểm tra khu vực truy cập nhanh gồm 5 module dành cho student
+      // 2. Kiểm tra khu vực truy cập nhanh gồm 5 module dành cho student
       expect(find.text('Truy cập nhanh'), findsOneWidget);
-      expect(find.text('Kho đồ án'), findsWidgets);
-      expect(find.text('AI gợi ý đề tài'), findsOneWidget);
-      expect(find.text('Đề tài cá nhân'), findsWidgets);
-      expect(find.text('Kế hoạch & tiến độ'), findsOneWidget);
-      expect(find.text('Hồ sơ cá nhân'), findsOneWidget);
+      expect(find.byKey(const ValueKey('quick_access_1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('quick_access_2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('quick_access_3')), findsOneWidget);
+      expect(find.byKey(const ValueKey('quick_access_4')), findsOneWidget);
+      expect(find.byKey(const ValueKey('quick_access_5')), findsOneWidget);
 
-      // 4. Kiểm tra khu vực hoạt động gần đây (trạng thái trống)
-      expect(find.text('Hoạt động gần đây'), findsOneWidget);
-      expect(find.text('Hoạt động chưa được cập nhật'), findsOneWidget);
-      expect(
-        find.text('Chưa tích hợp dữ liệu hoạt động gần đây.'),
-        findsOneWidget,
-      );
-
-      // 5. Kiểm tra điều hướng: Bấm vào module 'AI gợi ý đề tài'
-      await tester.tap(find.text('AI gợi ý đề tài'));
+      // 3. Kiểm tra điều hướng: Bấm vào module 'AI gợi ý' qua ValueKey
+      await tester.tap(find.byKey(const ValueKey('quick_access_2')));
       await tester.pumpAndSettle();
 
-      // Màn hình placeholder tương ứng xuất hiện với thông tin TV phụ trách
-      expect(find.byType(ModulePlaceholderScreen), findsOneWidget);
-      expect(find.text('AI gợi ý & đối chiếu đề tài'), findsWidgets);
-      expect(find.text('Phụ trách: TV3 – Trần Đức Trung'), findsOneWidget);
-      expect(
-        find.text('Module đang trong quá trình phát triển'),
-        findsOneWidget,
-      );
+      // Màn hình AI thật xuất hiện
+      expect(find.byType(AiSuggestionScreen), findsOneWidget);
+      expect(find.text('AI gợi ý đề tài'), findsWidgets);
 
-      // 6. Quay lại tab Tổng quan bằng Navigation Sidebar
-      await tester.tap(find.text('Tổng quan').first);
+      // 4. Quay lại tab Tổng quan bằng Navigation Sidebar
+      await tester.tap(find.byKey(const ValueKey('nav_item_0')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Tổng quan đồ án'), findsOneWidget);
+      expect(find.text('Truy cập nhanh'), findsOneWidget);
 
-      // 7. Bấm nút đăng xuất ở Header -> hiển thị Dialog xác nhận
+      // 5. Bấm nút đăng xuất ở Header -> hiển thị Dialog xác nhận
       await tester.tap(find.byIcon(Icons.logout_rounded).first);
       await tester.pumpAndSettle();
 
@@ -125,16 +105,46 @@ void main() {
         ),
       );
 
-      expect(find.text('Kho đồ án'), findsWidgets);
-      expect(find.text('AI gợi ý'), findsOneWidget);
-      expect(find.text('Đề tài cá nhân'), findsWidgets);
-      expect(find.text('Kế hoạch'), findsOneWidget);
-      expect(find.text('Hồ sơ'), findsOneWidget);
+      final sidebar = find.byType(ListView);
+      expect(
+        find.descendant(of: sidebar, matching: find.text('Tổng quan')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sidebar, matching: find.text('Kho đồ án')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sidebar, matching: find.text('AI gợi ý')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sidebar, matching: find.text('Đề tài cá nhân')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sidebar, matching: find.text('Kế hoạch')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sidebar, matching: find.text('Hồ sơ')),
+        findsOneWidget,
+      );
+
+      // Ẩn các chức năng của lecturer/admin
+      expect(
+        find.descendant(of: sidebar, matching: find.text('Duyệt đề xuất')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: sidebar, matching: find.text('Quản lý tài khoản')),
+        findsNothing,
+      );
     },
   );
 
   testWidgets(
-    'Role lecturer displays warehouse management and profile, hides student-specific modules',
+    'Role lecturer displays warehouse read access, approval, and profile, hides student-specific modules',
     (WidgetTester tester) async {
       setupDesktopViewport(tester);
 
@@ -151,29 +161,48 @@ void main() {
         ),
       );
 
-      // Hiển thị Tổng quan, Quản lý kho đồ án, Hồ sơ
-      expect(find.text('Tổng quan'), findsWidgets);
-      expect(find.text('Quản lý kho đồ án'), findsWidgets);
-      expect(find.text('Hồ sơ'), findsOneWidget);
+      final sidebar = find.byType(ListView);
+      // Giảng viên có: Tổng quan, Kho đồ án (chỉ đọc), Duyệt đề xuất, Hồ sơ
+      expect(
+        find.descendant(of: sidebar, matching: find.text('Tổng quan')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sidebar, matching: find.text('Kho đồ án')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sidebar, matching: find.text('Duyệt đề xuất')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sidebar, matching: find.text('Hồ sơ')),
+        findsOneWidget,
+      );
 
-      // Ẩn các module riêng của student khỏi sidebar và truy cập nhanh
+      // Giảng viên KHÔNG có quyền CRUD kho đồ án và không có quản lý tài khoản
+      expect(find.text('Quản lý kho đồ án'), findsNothing);
+      expect(find.text('Quản lý tài khoản'), findsNothing);
+
+      // Ẩn các module riêng của student
       expect(find.text('AI gợi ý'), findsNothing);
-      expect(find.text('AI gợi ý đề tài'), findsNothing);
       expect(find.text('Đề tài cá nhân'), findsNothing);
       expect(find.text('Kế hoạch'), findsNothing);
-      expect(find.text('Kế hoạch & tiến độ'), findsNothing);
 
-      // Kiểm tra truy cập kho đồ án của lecturer
-      await tester.tap(find.text('Quản lý kho đồ án').first);
+      // Kiểm tra điều hướng kho đồ án của lecturer
+      await tester.tap(find.byKey(const ValueKey('nav_item_1')));
       await tester.pumpAndSettle();
+      expect(find.byType(ProjectRepositoryScreen), findsOneWidget);
 
-      expect(find.text('Quản lý kho đồ án'), findsWidgets);
-      expect(find.text('AI gợi ý & đối chiếu đề tài'), findsNothing);
+      // Kiểm tra điều hướng duyệt đề xuất của lecturer
+      await tester.tap(find.byKey(const ValueKey('nav_item_6')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProjectApprovalScreen), findsOneWidget);
     },
   );
 
   testWidgets(
-    'Role admin displays warehouse management and profile, hides student-specific modules',
+    'Role admin displays warehouse management, two-level approval, account management, and profile',
     (WidgetTester tester) async {
       setupDesktopViewport(tester);
 
@@ -190,17 +219,38 @@ void main() {
         ),
       );
 
-      // Hiển thị Tổng quan, Quản lý kho đồ án, Hồ sơ
-      expect(find.text('Tổng quan'), findsWidgets);
-      expect(find.text('Quản lý kho đồ án'), findsWidgets);
-      expect(find.text('Hồ sơ'), findsOneWidget);
+      final sidebar = find.byType(ListView);
+      // Admin có: Tổng quan, Quản lý kho đồ án, Duyệt đề xuất, Quản lý tài khoản, Hồ sơ
+      expect(
+        find.descendant(of: sidebar, matching: find.text('Tổng quan')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sidebar, matching: find.text('Quản lý kho đồ án')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sidebar, matching: find.text('Duyệt đề xuất')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sidebar, matching: find.text('Quản lý tài khoản')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sidebar, matching: find.text('Hồ sơ')),
+        findsOneWidget,
+      );
 
       // Ẩn các module riêng của student
       expect(find.text('AI gợi ý'), findsNothing);
-      expect(find.text('AI gợi ý đề tài'), findsNothing);
       expect(find.text('Đề tài cá nhân'), findsNothing);
       expect(find.text('Kế hoạch'), findsNothing);
-      expect(find.text('Kế hoạch & tiến độ'), findsNothing);
+
+      // Kiểm tra điều hướng quản lý tài khoản
+      await tester.tap(find.byKey(const ValueKey('nav_item_7')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ManageAccountsScreen), findsOneWidget);
     },
   );
 
@@ -209,7 +259,6 @@ void main() {
     (WidgetTester tester) async {
       setupDesktopViewport(tester);
 
-      // Khởi tạo không có profile / role chưa xác định
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
@@ -217,18 +266,23 @@ void main() {
         ),
       );
 
-      // Không mặc định student: Chỉ có Tổng quan và Hồ sơ trong navigation
-      expect(find.text('Tổng quan'), findsWidgets);
-      expect(find.text('Hồ sơ'), findsOneWidget);
+      final sidebar = find.byType(ListView);
+      expect(
+        find.descendant(of: sidebar, matching: find.text('Tổng quan')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sidebar, matching: find.text('Hồ sơ')),
+        findsOneWidget,
+      );
 
-      // Không hiển thị module dành riêng cho student
-      expect(find.text('AI gợi ý'), findsNothing);
-      expect(find.text('AI gợi ý đề tài'), findsNothing);
-      expect(find.text('Đề tài cá nhân'), findsNothing);
-      expect(find.text('Kế hoạch'), findsNothing);
-      expect(find.text('Kế hoạch & tiến độ'), findsNothing);
-      expect(find.text('Kho & Quản lý kho'), findsNothing);
-      expect(find.text('Kho đồ án'), findsNothing);
+      // Không hiển thị các module quyền hạn
+      expect(find.byKey(const ValueKey('nav_item_1')), findsNothing);
+      expect(find.byKey(const ValueKey('nav_item_2')), findsNothing);
+      expect(find.byKey(const ValueKey('nav_item_3')), findsNothing);
+      expect(find.byKey(const ValueKey('nav_item_4')), findsNothing);
+      expect(find.byKey(const ValueKey('nav_item_6')), findsNothing);
+      expect(find.byKey(const ValueKey('nav_item_7')), findsNothing);
     },
   );
 
@@ -253,47 +307,22 @@ void main() {
     // Xử lý full_name rỗng hiển thị fallback Người dùng
     expect(find.textContaining('Xin chào, Người dùng'), findsOneWidget);
 
-    // Chỉ có Tổng quan và Hồ sơ
-    expect(find.text('Tổng quan'), findsWidgets);
-    expect(find.text('Hồ sơ'), findsOneWidget);
-    expect(find.text('Kho đồ án'), findsNothing);
-    expect(find.text('AI gợi ý'), findsNothing);
-    expect(find.text('AI gợi ý đề tài'), findsNothing);
-    expect(find.text('Đề tài cá nhân'), findsNothing);
-    expect(find.text('Kế hoạch'), findsNothing);
-    expect(find.text('Kế hoạch & tiến độ'), findsNothing);
+    final sidebar = find.byType(ListView);
+    expect(
+      find.descendant(of: sidebar, matching: find.text('Tổng quan')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sidebar, matching: find.text('Hồ sơ')),
+      findsOneWidget,
+    );
+
+    // Chỉ có Tổng quan và Hồ sơ, không có các module khác
+    expect(find.byKey(const ValueKey('nav_item_1')), findsNothing);
+    expect(find.byKey(const ValueKey('nav_item_2')), findsNothing);
+    expect(find.byKey(const ValueKey('nav_item_3')), findsNothing);
+    expect(find.byKey(const ValueKey('nav_item_4')), findsNothing);
+    expect(find.byKey(const ValueKey('nav_item_6')), findsNothing);
+    expect(find.byKey(const ValueKey('nav_item_7')), findsNothing);
   });
-
-  testWidgets(
-    'Invalid role only allows access to Overview and Profile',
-    (WidgetTester tester) async {
-      setupDesktopViewport(tester);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: const HomeScreen(
-            initialProfile: {
-              'id': 'test-invalid-id',
-              'full_name': '',
-              'role': 'guest_unknown',
-            },
-          ),
-        ),
-      );
-
-      // Xử lý full_name rỗng hiển thị fallback Người dùng
-      expect(find.textContaining('Xin chào, Người dùng'), findsOneWidget);
-
-      // Chỉ có Tổng quan và Hồ sơ
-      expect(find.text('Tổng quan'), findsWidgets);
-      expect(find.text('Hồ sơ'), findsOneWidget);
-      expect(find.text('Kho đồ án'), findsNothing);
-      expect(find.text('AI gợi ý'), findsNothing);
-      expect(find.text('AI gợi ý đề tài'), findsNothing);
-      expect(find.text('Đề tài cá nhân'), findsNothing);
-      expect(find.text('Kế hoạch'), findsNothing);
-      expect(find.text('Kế hoạch & tiến độ'), findsNothing);
-    },
-  );
 }

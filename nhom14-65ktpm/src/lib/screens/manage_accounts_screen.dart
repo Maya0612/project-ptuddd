@@ -28,12 +28,13 @@ class _ManageAccountsScreenState extends State<ManageAccountsScreen> {
       final d = await AccountService.call('manage-accounts', {
         'action': 'list',
       });
-      if (mounted)
+      if (mounted) {
         setState(
           () => _accounts = (d['accounts'] as List)
               .map((x) => Map<String, dynamic>.from(x as Map))
               .toList(),
         );
+      }
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -98,10 +99,13 @@ class _ManageAccountsScreenState extends State<ManageAccountsScreen> {
                       controller: e.$1,
                       decoration: InputDecoration(labelText: e.$2),
                       validator: (v) {
-                        if (v == null || v.trim().isEmpty) return 'Bắt buộc';
+                        if (v == null || v.trim().isEmpty) {
+                          return 'Bắt buộc';
+                        }
                         if (e.$1 == code &&
-                            !RegExp(r'^\d{10}$').hasMatch(v.trim()))
+                            !RegExp(r'^\d{10}$').hasMatch(v.trim())) {
                           return 'Mã sinh viên gồm 10 số';
+                        }
                         return null;
                       },
                     ),
@@ -116,13 +120,14 @@ class _ManageAccountsScreenState extends State<ManageAccountsScreen> {
             ),
             FilledButton(
               onPressed: () {
-                if (form.currentState!.validate())
+                if (form.currentState!.validate()) {
                   Navigator.pop(c, {
                     'action': 'create',
                     'full_name': name.text.trim(),
                     'student_code': code.text.trim(),
                     'class_name': cls.text.trim(),
                   });
+                }
               },
               child: const Text('Tạo'),
             ),
@@ -155,8 +160,9 @@ class _ManageAccountsScreenState extends State<ManageAccountsScreen> {
         ],
       ),
     );
-    if (mounted && yes == true)
+    if (mounted && yes == true) {
       await _execute({'action': 'reset_password', 'id': a['id']});
+    }
   }
 
   @override

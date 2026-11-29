@@ -33,6 +33,10 @@ class AiSuggestionService {
       );
 
       if (response.status != 200) {
+        final data = response.data;
+        if (data is Map && data['error'] != null) {
+          throw Exception(data['error'].toString());
+        }
         throw Exception('AI backend trả về mã HTTP ${response.status}.');
       }
 
@@ -42,6 +46,10 @@ class AiSuggestionService {
         throw const FormatException(
           'Phản hồi AI không đúng định dạng JSON object.',
         );
+      }
+
+      if (data['error'] != null) {
+        throw Exception(data['error'].toString());
       }
 
       final suggestionsData = data['suggestions'];
@@ -66,7 +74,10 @@ class AiSuggestionService {
       }
 
       return suggestions;
-    } on FunctionException {
+    } on FunctionException catch (e) {
+      if (e.details is Map && (e.details as Map)['error'] != null) {
+        throw Exception((e.details as Map)['error'].toString());
+      }
       rethrow;
     } on FormatException {
       rethrow;

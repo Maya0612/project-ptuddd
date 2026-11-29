@@ -131,6 +131,47 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     }
   }
 
+  Future<void> _handleDeleteProject() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xác nhận xóa đồ án'),
+        content: Text(
+          'Bạn có chắc chắn muốn xóa đồ án "${_project.title}" khỏi kho không?\n'
+          'Thao tác này sẽ xóa vĩnh viễn đồ án và không thể hoàn tác.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Xóa'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await _service.deleteRepositoryProject(_project.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Đã xóa đồ án "${_project.title}".'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      _showSnackBar('Không thể xóa đồ án: $e', isError: true);
+    }
+  }
+
   Future<void> _handleTwoLevelReview({
     required bool approve,
     required bool isLevel1,
@@ -178,8 +219,8 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
       _showSnackBar(
         approve
             ? (isLevel1
-                ? 'Đã duyệt Cấp 1 và chuyển lên Admin.'
-                : 'Đã duyệt đề xuất đồ án.')
+                  ? 'Đã duyệt Cấp 1 và chuyển lên Admin.'
+                  : 'Đã duyệt đề xuất đồ án.')
             : 'Đã từ chối đề xuất đồ án.',
       );
       await _reloadCurrentProject();
@@ -211,8 +252,9 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor:
-                  isPublishing ? AppColors.success : AppColors.danger,
+              backgroundColor: isPublishing
+                  ? AppColors.success
+                  : AppColors.danger,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(isPublishing ? 'Duyệt công bố' : 'Từ chối'),
@@ -293,7 +335,9 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                   _isFavorite
                       ? Icons.favorite_rounded
                       : Icons.favorite_border_rounded,
-                  color: _isFavorite ? AppColors.primary : AppColors.textSecondary,
+                  color: _isFavorite
+                      ? AppColors.primary
+                      : AppColors.textSecondary,
                 ),
               ),
             if (_isManager)
@@ -301,6 +345,15 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                 tooltip: 'Chỉnh sửa',
                 onPressed: _isReviewing ? null : _handleEditProject,
                 icon: const Icon(Icons.edit_outlined, color: AppColors.primary),
+              ),
+            if (_isAdmin)
+              IconButton(
+                tooltip: 'Xóa đồ án',
+                onPressed: _isReviewing ? null : _handleDeleteProject,
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: AppColors.danger,
+                ),
               ),
           ],
         ),
@@ -323,11 +376,13 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                     style: TextStyle(
                       fontSize: 14.5,
                       height: 1.55,
-                      color: (_project.description != null &&
+                      color:
+                          (_project.description != null &&
                               _project.description!.trim().isNotEmpty)
                           ? AppColors.textPrimary
                           : AppColors.textSecondary,
-                      fontStyle: (_project.description != null &&
+                      fontStyle:
+                          (_project.description != null &&
                               _project.description!.trim().isNotEmpty)
                           ? FontStyle.normal
                           : FontStyle.italic,
@@ -346,11 +401,13 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                     style: TextStyle(
                       fontSize: 14.5,
                       height: 1.55,
-                      color: (_project.approach != null &&
+                      color:
+                          (_project.approach != null &&
                               _project.approach!.trim().isNotEmpty)
                           ? AppColors.textPrimary
                           : AppColors.textSecondary,
-                      fontStyle: (_project.approach != null &&
+                      fontStyle:
+                          (_project.approach != null &&
                               _project.approach!.trim().isNotEmpty)
                           ? FontStyle.normal
                           : FontStyle.italic,
@@ -424,10 +481,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                ProposalStatusBadge(
-                  status: _project.status,
-                  compact: false,
-                ),
+                ProposalStatusBadge(status: _project.status, compact: false),
                 const Spacer(),
                 if (_project.createdAt != null)
                   Text(
@@ -479,14 +533,16 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                 alignment: Alignment.centerLeft,
                 child: _isFavorite
                     ? FilledButton.icon(
-                        onPressed:
-                            _isTogglingFavorite ? null : _handleToggleFavorite,
+                        onPressed: _isTogglingFavorite
+                            ? null
+                            : _handleToggleFavorite,
                         icon: const Icon(Icons.favorite_rounded, size: 18),
                         label: const Text('Đã lưu yêu thích (Bỏ lưu)'),
                       )
                     : OutlinedButton.icon(
-                        onPressed:
-                            _isTogglingFavorite ? null : _handleToggleFavorite,
+                        onPressed: _isTogglingFavorite
+                            ? null
+                            : _handleToggleFavorite,
                         icon: const Icon(
                           Icons.favorite_border_rounded,
                           size: 18,
@@ -544,11 +600,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
           _buildInfoRow('Mã sinh viên', _project.studentCode),
           _buildInfoRow('Lớp', _project.className),
           _buildInfoRow('Giảng viên hướng dẫn', _project.supervisorName),
-          _buildInfoRow(
-            'Bộ môn / Khoa',
-            _project.departmentName,
-            isLast: true,
-          ),
+          _buildInfoRow('Bộ môn / Khoa', _project.departmentName, isLast: true),
         ],
       ),
     );
@@ -583,7 +635,9 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: hasValue ? FontWeight.w600 : FontWeight.w400,
-                color: hasValue ? AppColors.textPrimary : AppColors.textSecondary,
+                color: hasValue
+                    ? AppColors.textPrimary
+                    : AppColors.textSecondary,
                 fontStyle: hasValue ? FontStyle.normal : FontStyle.italic,
               ),
             ),
@@ -683,9 +737,9 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                     onPressed: _isReviewing
                         ? null
                         : () => _handleTwoLevelReview(
-                              approve: true,
-                              isLevel1: canReviewLevel1,
-                            ),
+                            approve: true,
+                            isLevel1: canReviewLevel1,
+                          ),
                     icon: const Icon(Icons.check_circle_outline, size: 18),
                     label: const Text('Đồng ý'),
                   ),
@@ -696,9 +750,9 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                     onPressed: _isReviewing
                         ? null
                         : () => _handleTwoLevelReview(
-                              approve: false,
-                              isLevel1: canReviewLevel1,
-                            ),
+                            approve: false,
+                            isLevel1: canReviewLevel1,
+                          ),
                     icon: const Icon(Icons.cancel_outlined, size: 18),
                     label: const Text('Từ chối'),
                   ),

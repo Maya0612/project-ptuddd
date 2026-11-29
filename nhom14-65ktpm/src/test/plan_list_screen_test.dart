@@ -7,15 +7,26 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 class _TrackingPlanningService extends PlanningService {
   _TrackingPlanningService()
-    : this._(SupabaseClient('https://example.supabase.co', 'test-anon-key'));
+    : this._(
+        SupabaseClient(
+          'https://example.supabase.co',
+          'test-anon-key',
+          authOptions: const AuthClientOptions(autoRefreshToken: false),
+        ),
+      );
 
-  _TrackingPlanningService._(this.client) : super(client: client);
+  _TrackingPlanningService._(this.client) : super(client: client) {
+    client.auth.stopAutoRefresh();
+  }
 
   final SupabaseClient client;
 
   final requestedTopicIds = <String>[];
 
-  void dispose() => client.auth.stopAutoRefresh();
+  void dispose() {
+    client.auth.stopAutoRefresh();
+    client.dispose();
+  }
 
   @override
   Future<List<PlanModel>> getPlans({required String personalTopicId}) async {

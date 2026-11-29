@@ -188,7 +188,6 @@ class PlanningService {
       'title': task.title,
       'description': task.description,
       'due_date': task.dueDate?.toIso8601String().split('T').first,
-      'reference_url': task.referenceUrl,
       'status': task.status.toDatabaseValue(),
       'order_index': task.orderIndex,
     };

@@ -139,34 +139,22 @@ void main() {
     );
   });
 
-  testWidgets('Navigation from LoginScreen to RegisterScreen works', (
-    WidgetTester tester,
-  ) async {
-    setupScreenSize(tester);
-    await tester.pumpWidget(createTestWidget(const LoginScreen()));
+  testWidgets(
+    'LoginScreen confirms no free registration and instructs to contact Admin',
+    (WidgetTester tester) async {
+      setupScreenSize(tester);
+      await tester.pumpWidget(createTestWidget(const LoginScreen()));
 
-    expect(find.text('Chưa có tài khoản? '), findsOneWidget);
-    expect(find.text('Đăng ký ngay'), findsOneWidget);
+      // 1. Xác nhận không có tính năng đăng ký tự do
+      expect(find.text('Chưa có tài khoản? '), findsNothing);
+      expect(find.text('Đăng ký ngay'), findsNothing);
+      expect(find.text('Tạo tài khoản'), findsNothing);
 
-    final goToRegisterBtn = find.text('Đăng ký ngay');
-    await tester.ensureVisible(goToRegisterBtn);
-    await tester.tap(goToRegisterBtn);
-    await tester.pumpAndSettle();
-
-    // Màn hình Đăng ký xuất hiện
-    expect(find.text('Tạo Tài Khoản Mới'), findsOneWidget);
-    expect(find.text('Đăng ký tài khoản'), findsOneWidget);
-
-    final backToLoginBtn = find.text('Đăng nhập ngay');
-    await tester.ensureVisible(backToLoginBtn);
-    await tester.tap(backToLoginBtn);
-    await tester.pumpAndSettle();
-
-    // Quay lại màn hình Đăng nhập
-    expect(
-      find.text('HỆ THỐNG HỖ TRỢ ĐỒ ÁN TỐT NGHIỆP CHO SINH VIÊN'),
-      findsOneWidget,
-    );
-    expect(find.text('Đăng nhập để tiếp tục'), findsOneWidget);
-  });
+      // 2. Hiển thị thông điệp liên hệ Admin
+      expect(
+        find.text('Liên hệ Admin nếu chưa có tài khoản hoặc quên mật khẩu.'),
+        findsOneWidget,
+      );
+    },
+  );
 }
