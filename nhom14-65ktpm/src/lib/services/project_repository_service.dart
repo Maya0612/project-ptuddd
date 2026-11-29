@@ -28,10 +28,7 @@ class ProjectRepositoryException implements Exception {
 
 /// Thông tin giảng viên hướng dẫn trả về từ RPC `get_lecturers`.
 class LecturerOption {
-  const LecturerOption({
-    required this.id,
-    required this.fullName,
-  });
+  const LecturerOption({required this.id, required this.fullName});
 
   final String id;
   final String fullName;
@@ -241,19 +238,42 @@ class ProjectRepositoryService {
     });
   }
 
-  /// 6. Tạo hoặc cập nhật đồ án bằng RPC `save_repository_project` (admin/lecturer).
-  Future<String> saveProjectAsManager(
+  /// 6. Tạo hoặc cập nhật đồ án lịch sử bằng RPC `save_historical_project` (chỉ admin).
+  Future<String> saveHistoricalProject(
     Map<String, dynamic> data, {
     String? projectId,
   }) async {
-    return _execute('Lưu đồ án', () async {
+    return _execute('Lưu đồ án lịch sử', () async {
       final response = await _supabase.rpc(
-        'save_repository_project',
+        'save_historical_project',
         params: {'p_data': data, 'p_project_id': projectId},
       );
 
       return response.toString();
     });
+  }
+
+  /// Tương thích ngược: gọi `saveHistoricalProject`.
+  Future<String> saveProjectAsManager(
+    Map<String, dynamic> data, {
+    String? projectId,
+  }) async {
+    return saveHistoricalProject(data, projectId: projectId);
+  }
+
+  /// 6b. Xóa đồ án bằng RPC `delete_repository_project` (chỉ admin).
+  Future<void> deleteRepositoryProject(String projectId) async {
+    return _execute('Xóa đồ án', () async {
+      await _supabase.rpc(
+        'delete_repository_project',
+        params: {'p_project_id': projectId},
+      );
+    });
+  }
+
+  /// Tương thích: xóa đồ án trong kho.
+  Future<void> deleteProject(String projectId) async {
+    return deleteRepositoryProject(projectId);
   }
 
   /// 7. Duyệt hoặc cập nhật trạng thái đồ án bằng RPC `review_project` (admin/lecturer).
@@ -280,9 +300,8 @@ class ProjectRepositoryService {
       final response = await _supabase.rpc('get_lecturers');
       return (response as List)
           .map(
-            (json) => LecturerOption.fromJson(
-              Map<String, dynamic>.from(json as Map),
-            ),
+            (json) =>
+                LecturerOption.fromJson(Map<String, dynamic>.from(json as Map)),
           )
           .where((lecturer) => lecturer.id.isNotEmpty)
           .toList();
@@ -329,10 +348,7 @@ class ProjectRepositoryService {
     return _execute('Gửi đề xuất đồ án', () async {
       final response = await _supabase.rpc(
         'submit_or_resubmit_proposal',
-        params: {
-          'p_data': payload,
-          'p_project_id': projectId,
-        },
+        params: {'p_data': payload, 'p_project_id': projectId},
       );
       return response.toString();
     });

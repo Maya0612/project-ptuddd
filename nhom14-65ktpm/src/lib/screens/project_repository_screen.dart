@@ -6,7 +6,6 @@ import '../models/field_model.dart';
 import '../models/project_model.dart';
 import '../services/project_repository_service.dart';
 import '../widgets/project_approval_widgets.dart';
-import 'planning_tab_screen.dart';
 import 'project_detail_screen.dart';
 import 'project_form_screen.dart';
 
@@ -53,6 +52,7 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
   String? _selectedFieldId;
   int? _selectedYear;
   String? _selectedTechnology;
+  String? _selectedDepartment;
   int _currentPage = 1;
   int _lastTabIndex = 0;
 
@@ -81,8 +81,7 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
     ),
     ProjectModel(
       id: 'sample-3',
-      title:
-          'Ứng dụng thị giác máy tính xây dựng hệ thống giám sát chỗ trống và điều hướng xe cho bãi đỗ xe nhiều tầng, nhiều khu',
+      title: 'Ứng dụng thị giác máy tính xây dựng hệ thống giám sát chỗ trống và điều hướng xe cho bãi đỗ xe nhiều tầng, nhiều khu',
       year: 2026,
       status: 'published',
       studentCode: '1851061399',
@@ -102,13 +101,45 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
     return supabase.auth.currentUser?.id;
   }
 
+  int get _tabCount {
+    if (_role == 'admin') return 2;
+    if (_role == 'lecturer') return 1;
+    return 2;
+  }
+
+  List<Tab> get _tabList {
+    if (_role == 'admin') {
+      return const [Tab(text: 'Kho đồ án'), Tab(text: 'Quản lý lĩnh vực')];
+    }
+    if (_role == 'lecturer') {
+      return const [Tab(text: 'Kho đồ án')];
+    }
+    return const [Tab(text: 'Kho đồ án'), Tab(text: 'Yêu thích')];
+  }
+
+  void _recreateTabController() {
+    final length = _tabCount;
+    if (_tabController.length != length) {
+      _tabController.removeListener(_onTabChanged);
+      _tabController.dispose();
+      _tabController = TabController(
+        length: length,
+        vsync: this,
+        initialIndex: 0,
+      );
+      _lastTabIndex = 0;
+      _tabController.addListener(_onTabChanged);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    final initialLength = widget.userRole == 'lecturer' ? 1 : 2;
     _tabController = TabController(
-      length: 3,
+      length: initialLength,
       vsync: this,
-      initialIndex: widget.initialTabIndex.clamp(0, 2),
+      initialIndex: widget.initialTabIndex.clamp(0, initialLength - 1),
     );
     _lastTabIndex = _tabController.index;
     _tabController.addListener(_onTabChanged);
@@ -164,6 +195,7 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
       }
 
       setState(() => _role = resolvedRole);
+      _recreateTabController();
       await _loadData();
     } catch (e) {
       if (!mounted) return;
@@ -252,6 +284,10 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
         !_availableTechnologies.contains(_selectedTechnology)) {
       _selectedTechnology = null;
     }
+    if (_selectedDepartment != null &&
+        !_availableDepartments.contains(_selectedDepartment)) {
+      _selectedDepartment = null;
+    }
   }
 
   List<int> get _availableYears {
@@ -279,11 +315,25 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
     return sorted;
   }
 
+  List<String> get _availableDepartments {
+    final depts = <String>{};
+    for (final project in _projects) {
+      final trimmed = project.departmentName?.trim();
+      if (trimmed != null && trimmed.isNotEmpty) {
+        depts.add(trimmed);
+      }
+    }
+    final sorted = depts.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return sorted;
+  }
+
   bool get _hasActiveFilters =>
       _searchQuery.trim().isNotEmpty ||
       _selectedFieldId != null ||
       _selectedYear != null ||
-      _selectedTechnology != null;
+      _selectedTechnology != null ||
+      _selectedDepartment != null;
 
   void _clearFilters() {
     _searchController.clear();
@@ -292,14 +342,17 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
       _selectedFieldId = null;
       _selectedYear = null;
       _selectedTechnology = null;
+      _selectedDepartment = null;
       _currentPage = 1;
     });
   }
 
   ({int currentPage, int totalPages, List<ProjectModel> items})
-      _paginateProjects(List<ProjectModel> filteredList, int tabIndex) {
-    final totalPages =
-        (filteredList.length / _pageSize).ceil().clamp(1, 999999);
+  _paginateProjects(List<ProjectModel> filteredList, int tabIndex) {
+    final totalPages = (filteredList.length / _pageSize).ceil().clamp(
+      1,
+      999999,
+    );
     final currentPage = _currentPage.clamp(1, totalPages);
 
     if (tabIndex == _tabController.index && _currentPage > totalPages) {
@@ -338,6 +391,11 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
           !project.technologies.any(
             (t) => t.toLowerCase() == _selectedTechnology!.toLowerCase(),
           )) {
+        return false;
+      }
+      if (_selectedDepartment != null &&
+          project.departmentName?.trim().toLowerCase() !=
+              _selectedDepartment!.trim().toLowerCase()) {
         return false;
       }
       if (query.isNotEmpty) {
@@ -434,18 +492,6 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
     if (saved == true && mounted) {
       await _loadData();
     }
-  }
-
-  void _openPlanningScreen() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => Scaffold(
-          backgroundColor: AppColors.background,
-          appBar: AppBar(title: const Text('Lập kế hoạch & Theo dõi tiến độ')),
-          body: const PlanningTabScreen(),
-        ),
-      ),
-    );
   }
 
   Future<void> _openFieldForm({FieldModel? field}) async {
@@ -579,10 +625,46 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
     );
   }
 
+  Future<void> _confirmDeleteProject(ProjectModel project) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xác nhận xóa đồ án'),
+        content: Text(
+          'Bạn có chắc chắn muốn xóa đồ án "${project.title}" khỏi kho không?\n'
+          'Thao tác này sẽ xóa vĩnh viễn đồ án và không thể hoàn tác.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Xóa'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await _service.deleteRepositoryProject(project.id);
+      if (!mounted) return;
+      _showSnackBar('Đã xóa đồ án "${project.title}".');
+      await _loadData();
+    } catch (e) {
+      if (!mounted) return;
+      _showSnackBar('Không thể xóa đồ án: $e', isError: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final showProjectFilters =
-        _role != null && !(_isManager && _tabController.index == 2);
+        _role != null && !(_isAdmin && _tabController.index == 1);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -593,32 +675,20 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
           Expanded(child: _buildBodyContent()),
         ],
       ),
-      floatingActionButton: _role == null
-          ? null
-          : FloatingActionButton.extended(
+      floatingActionButton: _isAdmin
+          ? FloatingActionButton.extended(
               onPressed: _openProjectForm,
               backgroundColor: AppColors.primary,
               foregroundColor: AppColors.textLight,
               icon: const Icon(Icons.add_rounded),
-              label: Text(
-                _isManager ? 'Thêm đồ án mới' : 'Đề xuất đồ án',
-              ),
-            ),
+              label: const Text('Thêm đồ án lịch sử'),
+            )
+          : null,
     );
   }
 
   Widget _buildHeaderWithTabs() {
-    final tabs = _isManager
-        ? const [
-            Tab(text: 'Tất cả đồ án'),
-            Tab(text: 'Chờ duyệt'),
-            Tab(text: 'Quản lý lĩnh vực'),
-          ]
-        : const [
-            Tab(text: 'Kho đồ án'),
-            Tab(text: 'Yêu thích'),
-            Tab(text: 'Đề xuất của tôi'),
-          ];
+    final tabs = _tabList;
 
     return Container(
       decoration: const BoxDecoration(
@@ -651,9 +721,7 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        _isManager
-                            ? 'Quản lý kho đồ án'
-                            : 'Kho đồ án tốt nghiệp',
+                        _isAdmin ? 'Quản lý kho đồ án' : 'Kho đồ án tốt nghiệp',
                         style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
@@ -661,9 +729,11 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
                         ),
                       ),
                       Text(
-                        _isManager
-                            ? 'Quản trị đồ án lưu trữ, duyệt đề xuất và danh mục lĩnh vực'
-                            : 'Tham khảo đồ án khóa trước, lưu yêu thích và đề xuất bổ sung',
+                        _isAdmin
+                            ? 'Quản trị đồ án lịch sử và danh mục lĩnh vực'
+                            : (_isLecturer
+                                  ? 'Tra cứu các đồ án đã công bố khóa trước'
+                                  : 'Tra cứu đồ án khóa trước và lưu yêu thích'),
                         style: const TextStyle(
                           fontSize: 12,
                           color: AppColors.textSecondary,
@@ -683,7 +753,7 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
               ],
             ),
           ),
-          if (_role != null)
+          if (_role != null && _tabCount > 1)
             TabBar(
               controller: _tabController,
               tabs: tabs,
@@ -854,6 +924,38 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
                   }),
                 ),
               ),
+              SizedBox(
+                width: 210,
+                child: DropdownButtonFormField<String?>(
+                  key: ValueKey('dept_$_selectedDepartment'),
+                  initialValue: _selectedDepartment,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Bộ môn / Đơn vị',
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                  ),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('Tất cả bộ môn'),
+                    ),
+                    ..._availableDepartments.map(
+                      (dept) => DropdownMenuItem<String?>(
+                        value: dept,
+                        child: Text(dept, overflow: TextOverflow.ellipsis),
+                      ),
+                    ),
+                  ],
+                  onChanged: (value) => setState(() {
+                    _selectedDepartment = value;
+                    _currentPage = 1;
+                  }),
+                ),
+              ),
               if (_hasActiveFilters)
                 TextButton.icon(
                   onPressed: _clearFilters,
@@ -907,46 +1009,6 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
       );
     }
 
-    if (_isManager) {
-      final isUsingSample = _projects.isEmpty;
-      final allProjects = _filterProjects(
-        isUsingSample ? _sampleProjects : _projects,
-      );
-      final pendingProjects = _filterProjects(
-        _projects.where((p) {
-          if (_isLecturer) {
-            return p.isPendingLecturer &&
-                _currentUserId != null &&
-                p.supervisorId == _currentUserId;
-          }
-          return p.isPendingAdmin;
-        }).toList(),
-      );
-
-      return TabBarView(
-        controller: _tabController,
-        children: [
-          _buildAllProjectsTableTab(
-            projects: allProjects,
-            isUsingSample: isUsingSample,
-            tabIndex: 0,
-          ),
-          _buildAllProjectsTableTab(
-            projects: pendingProjects,
-            isUsingSample: false,
-            tabIndex: 1,
-            showApprovalColumns: true,
-            showRejectionReasonColumn: _isAdmin,
-            isLecturerApprovalTab: _isLecturer,
-            emptyMessage: _isLecturer
-                ? 'Không có đề xuất đồ án nào đang chờ bạn xét duyệt.'
-                : 'Không có đề xuất đồ án nào đang chờ Admin xét duyệt.',
-          ),
-          _buildFieldManagementTab(),
-        ],
-      );
-    }
-
     final realPublishedProjects = _projects
         .where((p) => p.isPublished)
         .toList();
@@ -954,17 +1016,33 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
     final publishedProjects = _filterProjects(
       isUsingSample ? _sampleProjects : realPublishedProjects,
     );
+
+    if (_role == 'admin') {
+      return TabBarView(
+        controller: _tabController,
+        children: [
+          _buildAllProjectsTableTab(
+            projects: publishedProjects,
+            isUsingSample: isUsingSample,
+            tabIndex: 0,
+            showAdminActions: true,
+          ),
+          _buildFieldManagementTab(),
+        ],
+      );
+    }
+
+    if (_role == 'lecturer') {
+      return _buildAllProjectsTableTab(
+        projects: publishedProjects,
+        isUsingSample: isUsingSample,
+        tabIndex: 0,
+      );
+    }
+
     final favoriteProjects = _filterProjects(
       _projects
           .where((p) => p.isPublished && _favoriteIds.contains(p.id))
-          .toList(),
-    );
-    final myProposals = _filterProjects(
-      _projects
-          .where(
-            (p) =>
-                _currentUserId != null && p.submittedBy == _currentUserId,
-          )
           .toList(),
     );
 
@@ -987,11 +1065,6 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
           isStudentCompact: true,
           emptyMessage: 'Bạn chưa lưu đồ án yêu thích nào.',
         ),
-        _buildStudentProposalsTableTab(
-          projects: myProposals,
-          tabIndex: 2,
-          emptyMessage: 'Bạn chưa gửi đề xuất đồ án nào.',
-        ),
       ],
     );
   }
@@ -1004,6 +1077,7 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
     bool showApprovalColumns = false,
     bool showRejectionReasonColumn = false,
     bool isLecturerApprovalTab = false,
+    bool showAdminActions = false,
     String sampleNoticeMessage =
         'Đang hiển thị dữ liệu mẫu do kho chưa có đồ án',
     String emptyMessage = 'Chưa có đồ án nào phù hợp trong kho.',
@@ -1031,8 +1105,8 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
                 builder: (context, constraints) {
                   final studentTableWidth =
                       constraints.hasBoundedWidth && constraints.maxWidth > 520
-                          ? constraints.maxWidth
-                          : 520.0;
+                      ? constraints.maxWidth
+                      : 520.0;
 
                   final Map<int, TableColumnWidth> columnWidths;
                   if (isStudentCompact) {
@@ -1040,6 +1114,17 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
                       0: FixedColumnWidth(60),
                       1: FlexColumnWidth(),
                       2: FixedColumnWidth(100),
+                    };
+                  } else if (showAdminActions) {
+                    columnWidths = const {
+                      0: FixedColumnWidth(50),
+                      1: FixedColumnWidth(120),
+                      2: FixedColumnWidth(160),
+                      3: FixedColumnWidth(90),
+                      4: FixedColumnWidth(300),
+                      5: FixedColumnWidth(170),
+                      6: FixedColumnWidth(170),
+                      7: FixedColumnWidth(110),
                     };
                   } else if (showApprovalColumns && showRejectionReasonColumn) {
                     columnWidths = const {
@@ -1109,6 +1194,8 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
                                   _buildTableHeaderCell('Tên đề tài'),
                                   _buildTableHeaderCell('Giáo viên hướng dẫn'),
                                   _buildTableHeaderCell('Bộ môn'),
+                                  if (showAdminActions)
+                                    _buildTableHeaderCell('Thao tác'),
                                   if (showApprovalColumns) ...[
                                     _buildTableHeaderCell('Trạng thái'),
                                     if (showRejectionReasonColumn)
@@ -1128,6 +1215,7 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
                             showRejectionReasonColumn:
                                 showRejectionReasonColumn,
                             isLecturerApprovalTab: isLecturerApprovalTab,
+                            showAdminActions: showAdminActions,
                           ),
                       ],
                     ),
@@ -1141,85 +1229,7 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
                   );
                 },
               ),
-              if (projects.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                _buildPaginationBar(
-                  currentPage: page.currentPage,
-                  totalPages: page.totalPages,
-                  totalItems: projects.length,
-                ),
-              ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStudentProposalsTableTab({
-    required List<ProjectModel> projects,
-    required int tabIndex,
-    required String emptyMessage,
-  }) {
-    final page = _paginateProjects(projects, tabIndex);
-    final pagedProjects = page.items;
-
-    return RefreshIndicator(
-      color: AppColors.primary,
-      onRefresh: _loadData,
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (projects.isEmpty)
-              _buildEmptyTableCard(emptyMessage)
-            else ...[
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Material(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(8),
-                  clipBehavior: Clip.antiAlias,
-                  child: Table(
-                    border: TableBorder.all(
-                      color: AppColors.border,
-                      width: 1,
-                    ),
-                    defaultVerticalAlignment:
-                        TableCellVerticalAlignment.middle,
-                    columnWidths: const {
-                      0: FixedColumnWidth(50),
-                      1: FixedColumnWidth(290),
-                      2: FixedColumnWidth(180),
-                      3: FixedColumnWidth(155),
-                      4: FixedColumnWidth(240),
-                      5: FixedColumnWidth(220),
-                    },
-                    children: [
-                      TableRow(
-                        decoration: const BoxDecoration(
-                          color: AppColors.primaryLight,
-                        ),
-                        children: [
-                          _buildTableHeaderCell('TT'),
-                          _buildTableHeaderCell('Tên đề tài'),
-                          _buildTableHeaderCell('Giảng viên hướng dẫn'),
-                          _buildTableHeaderCell('Trạng thái'),
-                          _buildTableHeaderCell('Lý do từ chối'),
-                          _buildTableHeaderCell('Thao tác'),
-                        ],
-                      ),
-                      for (var i = 0; i < pagedProjects.length; i++)
-                        _buildStudentProposalTableRow(
-                          index: i,
-                          currentPage: page.currentPage,
-                          project: pagedProjects[i],
-                        ),
-                    ],
-                  ),
-                ),
-              ),
+            if (projects.isNotEmpty) ...[
               const SizedBox(height: 16),
               _buildPaginationBar(
                 currentPage: page.currentPage,
@@ -1230,116 +1240,6 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
           ],
         ),
       ),
-    );
-  }
-
-  TableRow _buildStudentProposalTableRow({
-    required int index,
-    required int currentPage,
-    required ProjectModel project,
-  }) {
-    final rowNumber = (currentPage - 1) * _pageSize + index + 1;
-    void handleTap() => _openProjectDetail(project);
-
-    Widget actionWidget;
-    if (project.isRejectedProposal) {
-      actionWidget = FilledButton.icon(
-        onPressed: () => _openProjectForm(initialProject: project),
-        style: FilledButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: AppColors.textLight,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          minimumSize: const Size(0, 34),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
-          textStyle: const TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        icon: const Icon(Icons.edit_note_rounded, size: 17),
-        label: const Text('Chỉnh sửa & Gửi lại'),
-      );
-    } else if (project.isApproved) {
-      actionWidget = FilledButton.icon(
-        onPressed: _openPlanningScreen,
-        style: FilledButton.styleFrom(
-          backgroundColor: AppColors.success,
-          foregroundColor: AppColors.textLight,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          minimumSize: const Size(0, 34),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
-          textStyle: const TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        icon: const Icon(Icons.calendar_month_rounded, size: 16),
-        label: const Text('Lập kế hoạch & Tiến độ'),
-      );
-    } else {
-      actionWidget = TextButton.icon(
-        onPressed: handleTap,
-        style: TextButton.styleFrom(
-          foregroundColor: AppColors.primary,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          minimumSize: const Size(0, 32),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        ),
-        icon: const Icon(Icons.visibility_outlined, size: 16),
-        label: const Text(
-          'Xem chi tiết',
-          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-        ),
-      );
-    }
-
-    return TableRow(
-      children: [
-        _buildTableDataCell(
-          text: '$rowNumber',
-          textAlign: TextAlign.center,
-          onTap: handleTap,
-        ),
-        _buildTableDataCell(
-          text: project.title,
-          textAlign: TextAlign.left,
-          softWrap: true,
-          onTap: handleTap,
-        ),
-        _buildTableDataCell(
-          text: _displayCellValue(project.supervisorName),
-          textAlign: TextAlign.center,
-          onTap: handleTap,
-        ),
-        TableRowInkWell(
-          onTap: handleTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-            child: Center(
-              child: ProposalStatusBadge(status: project.status),
-            ),
-          ),
-        ),
-        _buildTableDataCell(
-          text: _displayCellValue(project.rejectionReason),
-          textAlign: TextAlign.left,
-          softWrap: true,
-          onTap: handleTap,
-        ),
-        TableRowInkWell(
-          onTap: handleTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-            child: Center(child: actionWidget),
-          ),
-        ),
-      ],
     );
   }
 
@@ -1445,6 +1345,7 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
     bool showApprovalColumns = false,
     bool showRejectionReasonColumn = false,
     bool isLecturerApprovalTab = false,
+    bool showAdminActions = false,
   }) {
     final rowNumber = (currentPage - 1) * _pageSize + index + 1;
 
@@ -1546,6 +1447,41 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
           softWrap: true,
           onTap: handleTap,
         ),
+        if (showAdminActions)
+          TableRowInkWell(
+            onTap: handleTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  IconButton(
+                    tooltip: 'Chỉnh sửa',
+                    icon: const Icon(
+                      Icons.edit_outlined,
+                      size: 18,
+                      color: AppColors.primary,
+                    ),
+                    onPressed: isSample
+                        ? null
+                        : () => _openProjectForm(initialProject: project),
+                  ),
+                  IconButton(
+                    tooltip: 'Xóa đồ án',
+                    icon: const Icon(
+                      Icons.delete_outline_rounded,
+                      size: 18,
+                      color: AppColors.danger,
+                    ),
+                    onPressed: isSample
+                        ? null
+                        : () => _confirmDeleteProject(project),
+                  ),
+                ],
+              ),
+            ),
+          ),
         if (showApprovalColumns) ...[
           TableRowInkWell(
             onTap: handleTap,
@@ -1554,8 +1490,7 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
               child: Center(
                 child: ProposalStatusBadge(
                   status: project.status,
-                  labelOverride:
-                      isLecturerApprovalTab ? 'Chờ duyệt' : null,
+                  labelOverride: isLecturerApprovalTab ? 'Chờ duyệt' : null,
                 ),
               ),
             ),
@@ -1653,8 +1588,8 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
       _showSnackBar(
         approve
             ? (isLevel1
-                ? 'Đã duyệt Cấp 1 và chuyển lên Admin.'
-                : 'Đã duyệt đề xuất đồ án thành công.')
+                  ? 'Đã duyệt Cấp 1 và chuyển lên Admin.'
+                  : 'Đã duyệt đề xuất đồ án thành công.')
             : 'Đã từ chối đề xuất đồ án.',
       );
       await _loadData();
@@ -1769,7 +1704,9 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
       onPressed: enabled ? onPressed : null,
       style: OutlinedButton.styleFrom(
         foregroundColor: AppColors.primary,
-        disabledForegroundColor: AppColors.textSecondary.withValues(alpha: 0.45),
+        disabledForegroundColor: AppColors.textSecondary.withValues(
+          alpha: 0.45,
+        ),
         backgroundColor: AppColors.primaryLight.withValues(alpha: 0.5),
         disabledBackgroundColor: AppColors.background,
         side: BorderSide(
@@ -1778,9 +1715,7 @@ class _ProjectRepositoryScreenState extends State<ProjectRepositoryScreen>
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         minimumSize: const Size(0, 36),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

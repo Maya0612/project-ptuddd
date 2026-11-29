@@ -240,3 +240,102 @@ class PersonalTopic {
     }
   }
 }
+
+class TopicReviewItem {
+  final String id;
+  final String userId;
+  final String fullName;
+  final String? studentCode;
+  final String? className;
+  final String title;
+  final String? fieldId;
+  final String? fieldName;
+  final String? objective;
+  final String? approach;
+  final List<String> technologies;
+  final String source;
+  final String approvalStatus;
+  final DateTime? submittedAt;
+  final String? lecturerId;
+  final String? lecturerName;
+  final DateTime? lecturerReviewedAt;
+
+  const TopicReviewItem({
+    required this.id,
+    required this.userId,
+    required this.fullName,
+    this.studentCode,
+    this.className,
+    required this.title,
+    this.fieldId,
+    this.fieldName,
+    this.objective,
+    this.approach,
+    this.technologies = const [],
+    this.source = 'manual',
+    required this.approvalStatus,
+    this.submittedAt,
+    this.lecturerId,
+    this.lecturerName,
+    this.lecturerReviewedAt,
+  });
+
+  factory TopicReviewItem.fromJson(Map<String, dynamic> json) {
+    List<String> techList = [];
+    if (json['technologies'] != null && json['technologies'] is List) {
+      techList = (json['technologies'] as List)
+          .map((e) => e.toString())
+          .where((e) => e.trim().isNotEmpty)
+          .toList();
+    }
+
+    String? extractedFieldName;
+    if (json['fields'] != null && json['fields'] is Map) {
+      extractedFieldName = json['fields']['name'] ?? json['fields']['title'];
+    }
+
+    return TopicReviewItem(
+      id: json['id']?.toString() ?? '',
+      userId: json['user_id']?.toString() ?? '',
+      fullName: json['full_name']?.toString() ?? 'Chưa cập nhật tên',
+      studentCode: json['student_code']?.toString(),
+      className: json['class_name']?.toString(),
+      title: json['title']?.toString() ?? '',
+      fieldId: json['field_id']?.toString(),
+      fieldName: extractedFieldName,
+      objective: json['objective']?.toString(),
+      approach: json['approach']?.toString(),
+      technologies: techList,
+      source: json['source']?.toString() ?? 'manual',
+      approvalStatus: json['approval_status']?.toString() ?? '',
+      submittedAt: json['submitted_at'] != null
+          ? DateTime.tryParse(json['submitted_at'].toString())
+          : null,
+      lecturerId: json['lecturer_id']?.toString(),
+      lecturerName: json['lecturer_name']?.toString(),
+      lecturerReviewedAt: json['lecturer_reviewed_at'] != null
+          ? DateTime.tryParse(json['lecturer_reviewed_at'].toString())
+          : null,
+    );
+  }
+
+  bool get isPendingLecturer => approvalStatus == 'pending_lecturer';
+  bool get isPendingAdmin => approvalStatus == 'pending_admin';
+
+  String get approvalStatusLabel {
+    switch (approvalStatus) {
+      case 'pending_lecturer':
+        return 'Chờ GV duyệt';
+      case 'pending_admin':
+        return 'Chờ Admin duyệt';
+      case 'approved':
+        return 'Đã duyệt';
+      case 'rejected_lecturer':
+        return 'GV từ chối';
+      case 'rejected_admin':
+        return 'Admin từ chối';
+      default:
+        return approvalStatus;
+    }
+  }
+}
