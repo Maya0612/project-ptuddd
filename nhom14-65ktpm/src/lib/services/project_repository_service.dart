@@ -160,6 +160,42 @@ class ProjectRepositoryService {
     });
   }
 
+  /// 4b. Lấy danh sách `supervisorName` và `departmentName` duy nhất (bỏ null/rỗng, sắp xếp A-Z)
+  /// từ toàn bộ đồ án trả về bởi RPC `get_repository_projects`.
+  Future<({List<String> supervisors, List<String> departments})>
+  fetchSupervisorAndDepartmentOptions() async {
+    final projects = await fetchProjectsForManager();
+    return (
+      supervisors: _extractDistinctSorted(
+        projects,
+        (project) => project.supervisorName,
+      ),
+      departments: _extractDistinctSorted(
+        projects,
+        (project) => project.departmentName,
+      ),
+    );
+  }
+
+  List<String> _extractDistinctSorted(
+    List<ProjectModel> projects,
+    String? Function(ProjectModel project) selector,
+  ) {
+    final distinct = <String>{};
+    for (final project in projects) {
+      final value = selector(project)?.trim();
+      if (value != null && value.isNotEmpty) {
+        distinct.add(value);
+      }
+    }
+    final sorted = distinct.toList()
+      ..sort((a, b) {
+        final lowerCmp = a.toLowerCase().compareTo(b.toLowerCase());
+        return lowerCmp != 0 ? lowerCmp : a.compareTo(b);
+      });
+    return sorted;
+  }
+
   /// 5. Student gửi đề xuất đồ án mới (DB tự gán `status = 'pending'`).
   Future<ProjectModel> submitProjectProposal({
     required String title,
