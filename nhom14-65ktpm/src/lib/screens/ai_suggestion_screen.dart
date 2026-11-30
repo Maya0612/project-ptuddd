@@ -57,8 +57,7 @@ class _AiSuggestionScreenState extends State<AiSuggestionScreen> {
     });
 
     try {
-      final projects =
-          await _comparisonDataService.fetchApprovedProjects();
+      final projects = await _comparisonDataService.fetchApprovedProjects();
 
       if (!mounted) return;
 
@@ -407,11 +406,24 @@ class _AiSuggestionScreenState extends State<AiSuggestionScreen> {
 
             const Divider(height: 24),
 
-            const Text(
-              'Đối chiếu với đồ án đã duyệt',
-              style: TextStyle(fontWeight: FontWeight.bold),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 8),
+              initiallyExpanded: false,
+              leading: const Icon(Icons.compare_arrows),
+              title: const Text(
+                'Đối chiếu với đồ án đã duyệt',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              subtitle: Text(
+                _isLoadingProjects
+                    ? 'Đang tải dữ liệu...'
+                    : _comparisonErrorMessage != null
+                    ? 'Không thể tải dữ liệu đối chiếu'
+                    : '${_approvedProjects.length} đồ án trong kho lưu trữ',
+              ),
+              children: [_buildComparisonSection(suggestion)],
             ),
-            _buildComparisonSection(suggestion),
 
             const SizedBox(height: 16),
             SizedBox(
