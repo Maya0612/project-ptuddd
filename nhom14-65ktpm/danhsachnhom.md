@@ -15,11 +15,11 @@
 
 | STT | Họ và Tên | Mã Sinh Viên | Lớp Sinh Hoạt | Vai Trò | Nhiệm Vụ Phân Công | Đóng Góp (%) | Email |
 | :---: | --------- | :----------: | :-----------: | ------- | ------------------- | :----------: | ----- |
-| 1 | Đào Hà Thu | 2351170623 | 65KTPM | Trưởng nhóm | Kiến trúc tổng thể, thiết lập Flutter & Supabase, Supabase Auth, bảng `profiles` (thông tin định danh chỉ đọc), đổi mật khẩu bắt buộc, Admin chỉ cấp tài khoản sinh viên qua ứng dụng, RLS nền tảng, thống nhất CSDL, cấu trúc UI chung & tích hợp | 100% | 2351170623@e.tlu.edu.vn |
-| 2 | Phạm Kim Anh | 2351170572 | 65KTPM | Thành viên | Kho đồ án lịch sử (`projects`, `fields`, `favorites`), tìm kiếm/lọc theo bộ môn, sinh viên lưu yêu thích, Admin CRUD đồ án lịch sử qua RPC (hệ thống không có chức năng quản lý lĩnh vực) | 100% | 2351170572@e.tlu.edu.vn |
-| 3 | Trần Đức Trung | 2251162191 | 64... | Thành viên | AI gợi ý (3–5 đề tài) & đối chiếu kho đồ án đã công bố qua Gemini Edge Function, kiểm tra kiểu dữ liệu I/O AI, bảo mật API key | 100% | 2251162191@e.tlu.edu.vn |
-| 4 | Trịnh Mạnh Đức | 2251243284 | 64... | Thành viên | Quản lý đề tài cá nhân (`personal_topics`), chọn GVHD, luồng xét duyệt 2 cấp (Giảng viên → Admin), xử lý từ chối kèm lý do, sửa và gửi lại đề tài | 100% | 2251243284@e.tlu.edu.vn |
-| 5 | Vương Tiến Dũng | 2351170586 | 65KTPM | Thành viên | Lập kế hoạch & theo dõi tiến độ (`plans`, `tasks`, view `plan_progress`), ràng buộc chỉ đề tài đã duyệt mới được lập kế hoạch, quản lý công việc và tiến độ | 100% | 2351170586@e.tlu.edu.vn |
+| 1 | Đào Hà Thu | 2351170623 | 65KTPM | Trưởng nhóm | Kiến trúc tổng thể; thiết lập Flutter và Supabase; xác thực, phân quyền và quản lý tài khoản; đăng nhập, đăng xuất, đổi mật khẩu; Dashboard và điều hướng theo ba vai trò; RLS nền tảng; thống nhất CSDL, UI chung và tích hợp hệ thống | 100% | 2351170623@e.tlu.edu.vn |
+| 2 | Phạm Kim Anh | 2351170572 | 65KTPM | Thành viên | Kho đồ án lịch sử , tìm kiếm/lọc theo bộ môn, sinh viên lưu yêu thích, Admin CRUD đồ án lịch sử qua RPC (hệ thống không có chức năng quản lý lĩnh vực) | 100% | 2351170572@e.tlu.edu.vn |
+| 3 | Trần Đức Trung | 2251162191 | 64HTTT1 | Thành viên | AI gợi ý (3–5 đề tài) & đối chiếu kho đồ án đã công bố qua Gemini Edge Function, kiểm tra kiểu dữ liệu I/O AI, bảo mật API key | 80% | 2251162191@e.tlu.edu.vn |
+| 4 | Trịnh Mạnh Đức | 2251243284 | 64ĐTVT3 | Thành viên | Quản lý đề tài cá nhân, chọn GVHD, luồng xét duyệt 2 cấp (Giảng viên → Admin), xử lý từ chối kèm lý do, sửa và gửi lại đề tài | 85% | 2251243284@e.tlu.edu.vn |
+| 5 | Vương Tiến Dũng | 2351170586 | 65KTPM | Thành viên | Lập kế hoạch & theo dõi tiến độ, ràng buộc chỉ đề tài đã duyệt mới được lập kế hoạch, quản lý công việc và tiến độ | 100% | 2351170586@e.tlu.edu.vn |
 
 ## Phân Công Chi Tiết Và Quy Ước Branch Cá Nhân
 
@@ -32,6 +32,7 @@
 | **TV3** | Trần Đức Trung | `feature/nhom14/ai-suggestions` | Đối chiếu `projects` (đã công bố) | - Phụ trách chức năng AI gợi ý và đối chiếu đề tài.<br>- Tích hợp Google Gemini API qua Supabase Edge Function (`ai-topic-suggestions`).<br>- Sinh từ 3 đến 5 đề tài dựa trên thông tin sở thích, kỹ năng, định hướng của sinh viên.<br>- Thuật toán đối chiếu mức độ tương đồng với kho đồ án đã công bố (`ai_published_projects`).<br>- Lưu đề tài được chọn sang `personal_topics` với nguồn `ai` và trạng thái `draft`.<br>- Xác thực người dùng và bảo mật API key phía server. |
 | **TV4** | Trịnh Mạnh Đức | `feature/nhom14/personal-topics` | `personal_topics` | - Phụ trách quản lý đề tài nghiên cứu cá nhân của sinh viên.<br>- Hỗ trợ đề tài tạo thủ công (`manual`) hoặc tiếp nhận từ gợi ý AI (`ai`).<br>- Luồng sinh viên chọn giảng viên hướng dẫn và gửi đề tài đi xét duyệt.<br>- Quy trình xét duyệt 2 cấp: Giảng viên duyệt Cấp 1 → Admin duyệt Cấp 2.<br>- Cơ chế từ chối bắt buộc có lý do; sinh viên được sửa nội dung và gửi duyệt lại.<br>- Khóa chỉnh sửa khi đề tài đang trong quá trình xét duyệt hoặc đã phê duyệt; giới hạn 1 đề tài active. |
 | **TV5** | Vương Tiến Dũng | `feature/nhom14/planning-progress` | `plans`, `tasks` | - Phụ trách lập kế hoạch và theo dõi tiến độ chuẩn bị đồ án.<br>- Ràng buộc điều kiện tiên quyết: Chỉ đề tài đã được phê duyệt (`approved`) mới được lập kế hoạch.<br>- Quản lý đầu việc (`tasks`): phân kỳ (Chuẩn bị, Thực hiện, Báo cáo), thời hạn, trạng thái (`todo`, `in_progress`, `done`).<br>- Tự động tính toán tiến độ hoàn thành dựa trên view `plan_progress`.<br>- Ràng buộc toàn vẹn: xóa kế hoạch tự động xóa các công việc liên kết. |
+**Ghi chú:** Trong quá trình thực hiện xây dựng hệ thống các thành viên có thể tạo thêm nhánh riêng theo mẫu "feature/nhom14/..."
 
 > **Tài liệu quy trình bắt buộc:** Toàn bộ thành viên đọc kỹ hướng dẫn Git/GitHub, Pull Request, Review, Merge, Issue/Project Board và quy ước thiết kế CSDL tại [`docs/GIT_WORKFLOW.md`](./docs/GIT_WORKFLOW.md) trước khi bắt đầu code.
 
